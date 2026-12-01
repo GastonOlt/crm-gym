@@ -1,0 +1,36 @@
+{
+  "trainees": [
+    {
+      "userId": 1,
+      "firstName": "John",
+      "lastName": "Smith",
+      "username": "John.Smith",
+      "password": "aB3dE5fG7h",
+      "active": true,
+      "dateOfBirth": "1990-05-10",
+      "address": "742 Evergreen Terrace"
+    }
+  ],
+  "trainers": [
+    {
+      "userId": 1,
+      "firstName": "Maria",
+      "lastName": "Lopez",
+      "username": "Maria.Lopez",
+      "password": "Lk9jHg1fDs",
+      "active": true,
+      "specialization": { "trainingTypeName": "Yoga" }
+    }
+  ],
+  "trainings": [
+    {
+      "trainingId": 1,
+      "traineeId": 1,
+      "trainerId": 1,
+      "trainingName": "Morning Yoga",
+      "trainingType": { "trainingTypeName": "Yoga" },
+      "trainingDate": "2026-01-15",
+      "trainingDuration": 60
+    }
+  ]
+}
