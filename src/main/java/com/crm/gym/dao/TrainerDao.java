@@ -2,6 +2,7 @@ package com.crm.gym.dao;
 
 import com.crm.gym.model.Trainer;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -9,9 +10,9 @@ public interface TrainerDao {
 
     Trainer save(Trainer trainer);
 
-    Trainer update(Trainer trainer);
+    Optional<Trainer> findByUsername(String username);
 
-    Optional<Trainer> findById(Long id);
+    List<Trainer> findByUsernames(Collection<String> usernames);
 
-    List<Trainer> findAll();
+    List<Trainer> findActiveNotAssignedToTrainee(String traineeUsername);
 }

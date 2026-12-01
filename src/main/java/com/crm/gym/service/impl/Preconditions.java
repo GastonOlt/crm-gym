@@ -1,5 +1,7 @@
 package com.crm.gym.service.impl;
 
+import com.crm.gym.model.User;
+
 final class Preconditions {
 
     private Preconditions() {
@@ -21,5 +23,11 @@ final class Preconditions {
         if (value == null || value <= 0) {
             throw new IllegalArgumentException(fieldName + " must be a positive number");
         }
+    }
+
+    static void requireNames(User user) {
+        requirePresent(user, "user");
+        requireText(user.getFirstName(), "firstName");
+        requireText(user.getLastName(), "lastName");
     }
 }

@@ -1,15 +1,16 @@
 package com.crm.gym.dao;
 
+import com.crm.gym.dto.TraineeTrainingCriteria;
+import com.crm.gym.dto.TrainerTrainingCriteria;
 import com.crm.gym.model.Training;
 
 import java.util.List;
-import java.util.Optional;
 
 public interface TrainingDao {
 
     Training save(Training training);
 
-    Optional<Training> findById(Long id);
+    List<Training> findTraineeTrainings(String traineeUsername, TraineeTrainingCriteria criteria);
 
-    List<Training> findAll();
+    List<Training> findTrainerTrainings(String trainerUsername, TrainerTrainingCriteria criteria);
 }

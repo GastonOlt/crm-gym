@@ -1,0 +1,12 @@
+## Estructura de ramas
+
+Cada rama representa una tarea del programa.
+
+
+| Rama               | Tarea          |
+|--------------------|----------------|
+| `task-spring-core` | Spring Core    |
+| `task-hibernate`   | Hibernate      |
+| `task-rest`        | REST           | 
+
+`main` refleja la última tarea entregada.

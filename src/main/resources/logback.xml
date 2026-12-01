@@ -8,6 +8,8 @@
 
     <logger name="com.crm.gym" level="DEBUG"/>
     <logger name="org.springframework" level="INFO"/>
+    <logger name="org.hibernate" level="WARN"/>
+    <logger name="org.hibernate.SQL" level="INFO"/>
 
     <root level="INFO">
         <appender-ref ref="CONSOLE"/>

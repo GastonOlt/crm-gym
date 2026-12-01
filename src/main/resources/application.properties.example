@@ -1,0 +1,4 @@
+db.url=jdbc:postgresql://localhost:5432/gym_crm
+db.username=your_username
+db.password=your_password
+hibernate.hbm2ddl.auto=create

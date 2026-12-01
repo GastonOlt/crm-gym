@@ -1,15 +1,17 @@
 package com.crm.gym.service;
 
+import com.crm.gym.dto.Credentials;
+import com.crm.gym.dto.TraineeTrainingCriteria;
+import com.crm.gym.dto.TrainerTrainingCriteria;
 import com.crm.gym.model.Training;
 
 import java.util.List;
-import java.util.Optional;
 
 public interface TrainingService {
 
-    Training create(Training training);
+    Training create(Credentials traineeCredentials, String trainerUsername, Training training);
 
-    Optional<Training> selectById(Long trainingId);
+    List<Training> getTraineeTrainings(Credentials credentials, TraineeTrainingCriteria criteria);
 
-    List<Training> selectAll();
+    List<Training> getTrainerTrainings(Credentials credentials, TrainerTrainingCriteria criteria);
 }

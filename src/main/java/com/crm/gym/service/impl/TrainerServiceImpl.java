@@ -1,8 +1,13 @@
 package com.crm.gym.service.impl;
 
 import com.crm.gym.dao.TrainerDao;
+import com.crm.gym.dao.TrainingTypeDao;
+import com.crm.gym.dto.Credentials;
 import com.crm.gym.exception.EntityNotFoundException;
 import com.crm.gym.model.Trainer;
+import com.crm.gym.model.TrainingType;
+import com.crm.gym.model.User;
+import com.crm.gym.service.AuthenticationService;
 import com.crm.gym.service.TrainerService;
 import com.crm.gym.service.credentials.PasswordGenerator;
 import com.crm.gym.service.credentials.UsernameGenerator;
@@ -10,10 +15,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
-import java.util.List;
-import java.util.Optional;
-
+import static com.crm.gym.service.impl.Preconditions.requireNames;
 import static com.crm.gym.service.impl.Preconditions.requirePresent;
 import static com.crm.gym.service.impl.Preconditions.requireText;
 
@@ -23,12 +27,24 @@ public class TrainerServiceImpl implements TrainerService {
     private static final Logger log = LoggerFactory.getLogger(TrainerServiceImpl.class);
 
     private TrainerDao trainerDao;
+    private TrainingTypeDao trainingTypeDao;
+    private AuthenticationService authenticationService;
     private UsernameGenerator usernameGenerator;
     private PasswordGenerator passwordGenerator;
 
     @Autowired
     public void setTrainerDao(TrainerDao trainerDao) {
         this.trainerDao = trainerDao;
+    }
+
+    @Autowired
+    public void setTrainingTypeDao(TrainingTypeDao trainingTypeDao) {
+        this.trainingTypeDao = trainingTypeDao;
+    }
+
+    @Autowired
+    public void setAuthenticationService(AuthenticationService authenticationService) {
+        this.authenticationService = authenticationService;
     }
 
     @Autowired
@@ -42,53 +58,67 @@ public class TrainerServiceImpl implements TrainerService {
     }
 
     @Override
+    @Transactional
     public Trainer create(Trainer trainer) {
-        validate(trainer);
-        trainer.setUsername(usernameGenerator.generate(trainer.getFirstName(), trainer.getLastName()));
-        trainer.setPassword(passwordGenerator.generate());
-        trainer.setActive(true);
+        requirePresent(trainer, "trainer");
+        User user = trainer.getUser();
+        requireNames(user);
+        requirePresent(trainer.getSpecialization(), "specialization");
+        String specialization = trainer.getSpecialization().getTrainingTypeName();
+        requireText(specialization, "specialization");
+        trainer.setSpecialization(findTrainingType(specialization));
+        user.setUsername(usernameGenerator.generate(user.getFirstName(), user.getLastName()));
+        user.setPassword(passwordGenerator.generate());
+        user.setActive(true);
         Trainer created = trainerDao.save(trainer);
-        log.info("Trainer created: id={}, username={}", created.getUserId(), created.getUsername());
+        log.info("Trainer created: id={}, username={}", created.getId(), user.getUsername());
         return created;
     }
 
     @Override
-    public Trainer update(Trainer trainer) {
-        validate(trainer);
-        Trainer existing = findExisting(trainer.getUserId());
-        trainer.setUsername(existing.getUsername());
-        trainer.setPassword(existing.getPassword());
-        Trainer updated = trainerDao.update(trainer);
-        log.info("Trainer updated: id={}, username={}", updated.getUserId(), updated.getUsername());
-        return updated;
+    @Transactional(readOnly = true)
+    public Trainer getProfile(Credentials credentials) {
+        Trainer trainer = authenticationService.authenticateTrainer(credentials);
+        log.debug("Trainer profile selected: username={}", trainer.getUser().getUsername());
+        return trainer;
     }
 
     @Override
-    public Optional<Trainer> selectById(Long trainerId) {
-        log.debug("Selecting trainer by id={}", trainerId);
-        return trainerDao.findById(trainerId);
+    @Transactional
+    public void changePassword(Credentials credentials, String newPassword) {
+        Trainer trainer = authenticationService.authenticateTrainer(credentials);
+        requireText(newPassword, "newPassword");
+        trainer.getUser().setPassword(newPassword);
+        log.info("Trainer password changed: username={}", trainer.getUser().getUsername());
     }
 
     @Override
-    public List<Trainer> selectAll() {
-        List<Trainer> trainers = trainerDao.findAll();
-        log.debug("Selected {} trainers", trainers.size());
-        return trainers;
+    @Transactional
+    public Trainer update(Credentials credentials, Trainer changes) {
+        Trainer trainer = authenticationService.authenticateTrainer(credentials);
+        requirePresent(changes, "trainer");
+        requireNames(changes.getUser());
+        User user = trainer.getUser();
+        user.setFirstName(changes.getUser().getFirstName());
+        user.setLastName(changes.getUser().getLastName());
+        log.info("Trainer updated: username={}", user.getUsername());
+        return trainer;
     }
 
-    private Trainer findExisting(Long trainerId) {
-        return trainerDao.findById(trainerId).orElseThrow(() -> reportNotFound(trainerId));
+    @Override
+    @Transactional
+    public boolean toggleActive(Credentials credentials) {
+        Trainer trainer = authenticationService.authenticateTrainer(credentials);
+        User user = trainer.getUser();
+        user.setActive(!user.isActive());
+        log.info("Trainer {}: username={}", user.isActive() ? "activated" : "deactivated", user.getUsername());
+        return user.isActive();
     }
 
-    private EntityNotFoundException reportNotFound(Long trainerId) {
-        log.warn("Trainer not found: id={}", trainerId);
-        return new EntityNotFoundException(Trainer.class, trainerId);
-    }
-
-    private static void validate(Trainer trainer) {
-        requirePresent(trainer, "trainer");
-        requireText(trainer.getFirstName(), "firstName");
-        requireText(trainer.getLastName(), "lastName");
-        requirePresent(trainer.getSpecialization(), "specialization");
+    private TrainingType findTrainingType(String trainingTypeName) {
+        return trainingTypeDao.findByName(trainingTypeName).orElseThrow(() -> {
+            log.warn("Trainer rejected, unknown training type: {}", trainingTypeName);
+            return new EntityNotFoundException(TrainingType.class, trainingTypeName);
+        });
     }
 }

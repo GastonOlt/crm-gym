@@ -1,19 +1,26 @@
 package com.crm.gym.service;
 
+import com.crm.gym.dto.Credentials;
 import com.crm.gym.model.Trainee;
+import com.crm.gym.model.Trainer;
 
 import java.util.List;
-import java.util.Optional;
 
 public interface TraineeService {
 
     Trainee create(Trainee trainee);
 
-    Trainee update(Trainee trainee);
+    Trainee getProfile(Credentials credentials);
 
-    void delete(Long traineeId);
+    void changePassword(Credentials credentials, String newPassword);
 
-    Optional<Trainee> selectById(Long traineeId);
+    Trainee update(Credentials credentials, Trainee changes);
 
-    List<Trainee> selectAll();
+    boolean toggleActive(Credentials credentials);
+
+    void delete(Credentials credentials);
+
+    List<Trainer> getUnassignedTrainers(Credentials credentials);
+
+    List<Trainer> updateTrainers(Credentials credentials, List<String> trainerUsernames);
 }

@@ -1,17 +1,17 @@
 package com.crm.gym.service;
 
+import com.crm.gym.dto.Credentials;
 import com.crm.gym.model.Trainer;
-
-import java.util.List;
-import java.util.Optional;
 
 public interface TrainerService {
 
     Trainer create(Trainer trainer);
 
-    Trainer update(Trainer trainer);
+    Trainer getProfile(Credentials credentials);
 
-    Optional<Trainer> selectById(Long trainerId);
+    void changePassword(Credentials credentials, String newPassword);
 
-    List<Trainer> selectAll();
+    Trainer update(Credentials credentials, Trainer changes);
+
+    boolean toggleActive(Credentials credentials);
 }

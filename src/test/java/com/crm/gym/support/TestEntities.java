@@ -1,69 +1,68 @@
 package com.crm.gym.support;
 
+import com.crm.gym.dto.Credentials;
 import com.crm.gym.model.Trainee;
 import com.crm.gym.model.Trainer;
 import com.crm.gym.model.Training;
 import com.crm.gym.model.TrainingType;
+import com.crm.gym.model.User;
 
 import java.time.LocalDate;
 
 public final class TestEntities {
 
-    public static final TrainingType YOGA = new TrainingType("Yoga");
-    public static final String STORED_PASSWORD = "secretPass";
+    public static final String PASSWORD = "secretPass";
+    public static final String YOGA = "Yoga";
+    public static final String FITNESS = "Fitness";
 
     private TestEntities() {
     }
 
+    public static Credentials credentials(String username) {
+        return new Credentials(username, PASSWORD);
+    }
+
+    public static User user(String username) {
+        User user = new User("John", "Smith");
+        user.setUsername(username);
+        user.setPassword(PASSWORD);
+        user.setActive(true);
+        return user;
+    }
+
     public static Trainee trainee(String firstName, String lastName) {
         Trainee trainee = new Trainee();
-        trainee.setFirstName(firstName);
-        trainee.setLastName(lastName);
+        trainee.setUser(new User(firstName, lastName));
         trainee.setDateOfBirth(LocalDate.of(1990, 5, 10));
         trainee.setAddress("742 Evergreen Terrace");
         return trainee;
     }
 
-    public static Trainee trainee(Long userId, String username) {
+    public static Trainee trainee(String username) {
         Trainee trainee = trainee("John", "Smith");
-        trainee.setUserId(userId);
-        trainee.setUsername(username);
-        trainee.setPassword(STORED_PASSWORD);
-        trainee.setActive(true);
+        trainee.setUser(user(username));
         return trainee;
     }
 
-    public static Trainer trainer(String firstName, String lastName) {
+    public static Trainer trainer(String firstName, String lastName, String specialization) {
         Trainer trainer = new Trainer();
-        trainer.setFirstName(firstName);
-        trainer.setLastName(lastName);
-        trainer.setSpecialization(YOGA);
+        trainer.setUser(new User(firstName, lastName));
+        trainer.setSpecialization(new TrainingType(specialization));
         return trainer;
     }
 
-    public static Trainer trainer(Long userId, String username) {
-        Trainer trainer = trainer("Maria", "Lopez");
-        trainer.setUserId(userId);
-        trainer.setUsername(username);
-        trainer.setPassword(STORED_PASSWORD);
-        trainer.setActive(true);
+    public static Trainer trainer(String username) {
+        Trainer trainer = trainer("Maria", "Lopez", YOGA);
+        trainer.setUser(user(username));
         return trainer;
     }
 
-    public static Training training(Long traineeId, Long trainerId) {
+    public static Training training(String trainingTypeName, LocalDate trainingDate) {
         Training training = new Training();
-        training.setTraineeId(traineeId);
-        training.setTrainerId(trainerId);
-        training.setTrainingName("Morning Yoga");
-        training.setTrainingType(YOGA);
-        training.setTrainingDate(LocalDate.of(2026, 1, 15));
+        training.setTrainingName(trainingTypeName + " session");
+        training.setTrainingType(new TrainingType(trainingTypeName));
+        training.setTrainingDate(trainingDate);
         training.setTrainingDuration(60);
-        return training;
-    }
-
-    public static Training training(Long trainingId, Long traineeId, Long trainerId) {
-        Training training = training(traineeId, trainerId);
-        training.setTrainingId(trainingId);
         return training;
     }
 }
