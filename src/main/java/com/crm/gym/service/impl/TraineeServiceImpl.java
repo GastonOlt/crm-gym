@@ -2,12 +2,10 @@ package com.crm.gym.service.impl;
 
 import com.crm.gym.dao.TraineeDao;
 import com.crm.gym.dao.TrainerDao;
-import com.crm.gym.dto.Credentials;
 import com.crm.gym.exception.EntityNotFoundException;
 import com.crm.gym.model.Trainee;
 import com.crm.gym.model.Trainer;
 import com.crm.gym.model.User;
-import com.crm.gym.service.AuthenticationService;
 import com.crm.gym.service.TraineeService;
 import com.crm.gym.service.credentials.PasswordGenerator;
 import com.crm.gym.service.credentials.UsernameGenerator;
@@ -23,7 +21,6 @@ import java.util.Set;
 
 import static com.crm.gym.service.impl.Preconditions.requireNames;
 import static com.crm.gym.service.impl.Preconditions.requirePresent;
-import static com.crm.gym.service.impl.Preconditions.requireText;
 
 @Service
 public class TraineeServiceImpl implements TraineeService {
@@ -32,7 +29,6 @@ public class TraineeServiceImpl implements TraineeService {
 
     private TraineeDao traineeDao;
     private TrainerDao trainerDao;
-    private AuthenticationService authenticationService;
     private UsernameGenerator usernameGenerator;
     private PasswordGenerator passwordGenerator;
 
@@ -44,11 +40,6 @@ public class TraineeServiceImpl implements TraineeService {
     @Autowired
     public void setTrainerDao(TrainerDao trainerDao) {
         this.trainerDao = trainerDao;
-    }
-
-    @Autowired
-    public void setAuthenticationService(AuthenticationService authenticationService) {
-        this.authenticationService = authenticationService;
     }
 
     @Autowired
@@ -77,58 +68,43 @@ public class TraineeServiceImpl implements TraineeService {
 
     @Override
     @Transactional(readOnly = true)
-    public Trainee getProfile(Credentials credentials) {
-        Trainee trainee = authenticateWithTrainers(credentials);
-        log.debug("Trainee profile selected: username={}", trainee.getUser().getUsername());
+    public Trainee getProfile(String username) {
+        Trainee trainee = findWithTrainers(username);
+        log.debug("Trainee profile selected: username={}", username);
         return trainee;
     }
 
     @Override
     @Transactional
-    public void changePassword(Credentials credentials, String newPassword) {
-        Trainee trainee = authenticationService.authenticateTrainee(credentials);
-        requireText(newPassword, "newPassword");
-        trainee.getUser().setPassword(newPassword);
-        log.info("Trainee password changed: username={}", trainee.getUser().getUsername());
-    }
-
-    @Override
-    @Transactional
-    public Trainee update(Credentials credentials, Trainee changes) {
-        Trainee trainee = authenticationService.authenticateTrainee(credentials);
+    public Trainee update(String username, Trainee changes) {
         requirePresent(changes, "trainee");
         requireNames(changes.getUser());
+        Trainee trainee = findWithTrainers(username);
         User user = trainee.getUser();
         user.setFirstName(changes.getUser().getFirstName());
         user.setLastName(changes.getUser().getLastName());
+        user.setActive(changes.getUser().isActive());
         trainee.setDateOfBirth(changes.getDateOfBirth());
         trainee.setAddress(changes.getAddress());
-        log.info("Trainee updated: username={}", user.getUsername());
+        log.info("Trainee updated: username={}", username);
         return trainee;
     }
 
     @Override
     @Transactional
-    public boolean toggleActive(Credentials credentials) {
-        Trainee trainee = authenticationService.authenticateTrainee(credentials);
-        User user = trainee.getUser();
-        user.setActive(!user.isActive());
-        log.info("Trainee {}: username={}", user.isActive() ? "activated" : "deactivated", user.getUsername());
-        return user.isActive();
-    }
-
-    @Override
-    @Transactional
-    public void delete(Credentials credentials) {
-        Trainee trainee = authenticationService.authenticateTrainee(credentials);
+    public void delete(String username) {
+        Trainee trainee = traineeDao.findByUsername(username)
+                .orElseThrow(() -> new EntityNotFoundException(Trainee.class, username));
         traineeDao.delete(trainee);
-        log.info("Trainee deleted with its trainings: username={}", trainee.getUser().getUsername());
+        log.info("Trainee deleted with its trainings: username={}", username);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public List<Trainer> getUnassignedTrainers(Credentials credentials) {
-        String username = authenticationService.authenticateTrainee(credentials).getUser().getUsername();
+    public List<Trainer> getUnassignedTrainers(String username) {
+        if (!traineeDao.existsByUsername(username)) {
+            throw new EntityNotFoundException(Trainee.class, username);
+        }
         List<Trainer> trainers = trainerDao.findActiveNotAssignedToTrainee(username);
         log.debug("Found {} active trainers not assigned to trainee username={}", trainers.size(), username);
         return trainers;
@@ -136,20 +112,19 @@ public class TraineeServiceImpl implements TraineeService {
 
     @Override
     @Transactional
-    public List<Trainer> updateTrainers(Credentials credentials, List<String> trainerUsernames) {
-        Trainee trainee = authenticateWithTrainers(credentials);
+    public List<Trainer> updateTrainers(String username, List<String> trainerUsernames) {
         requirePresent(trainerUsernames, "trainerUsernames");
+        Trainee trainee = findWithTrainers(username);
         Set<String> requested = new HashSet<>(trainerUsernames);
         List<Trainer> trainers = trainerDao.findByUsernames(requested);
         requireAllFound(requested, trainers);
         trainee.getTrainers().clear();
         trainee.getTrainers().addAll(trainers);
-        log.info("Trainee trainers updated: username={}, trainers={}", trainee.getUser().getUsername(), requested);
+        log.info("Trainee trainers updated: username={}, trainers={}", username, requested);
         return trainers;
     }
 
-    private Trainee authenticateWithTrainers(Credentials credentials) {
-        String username = authenticationService.authenticateTrainee(credentials).getUser().getUsername();
+    private Trainee findWithTrainers(String username) {
         return traineeDao.findWithTrainersByUsername(username)
                 .orElseThrow(() -> new EntityNotFoundException(Trainee.class, username));
     }

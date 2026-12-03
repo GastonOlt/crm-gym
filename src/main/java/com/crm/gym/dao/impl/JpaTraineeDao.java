@@ -49,6 +49,14 @@ public class JpaTraineeDao implements TraineeDao {
     }
 
     @Override
+    public boolean existsByUsername(String username) {
+        return entityManager.createQuery(
+                        "select count(t) from Trainee t where t.user.username = :username", Long.class)
+                .setParameter("username", username)
+                .getSingleResult() > 0;
+    }
+
+    @Override
     public void delete(Trainee trainee) {
         entityManager.remove(trainee);
         log.debug("Trainee with id={} removed", trainee.getId());

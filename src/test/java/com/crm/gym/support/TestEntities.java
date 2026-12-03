@@ -6,6 +6,7 @@ import com.crm.gym.model.Trainer;
 import com.crm.gym.model.Training;
 import com.crm.gym.model.TrainingType;
 import com.crm.gym.model.User;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDate;
 
@@ -55,6 +56,12 @@ public final class TestEntities {
         Trainer trainer = trainer("Maria", "Lopez", YOGA);
         trainer.setUser(user(username));
         return trainer;
+    }
+
+    public static TrainingType trainingType(Long id, String name) {
+        TrainingType trainingType = TrainingType.reference(id);
+        ReflectionTestUtils.setField(trainingType, "trainingTypeName", name);
+        return trainingType;
     }
 
     public static Training training(String trainingTypeName, LocalDate trainingDate) {

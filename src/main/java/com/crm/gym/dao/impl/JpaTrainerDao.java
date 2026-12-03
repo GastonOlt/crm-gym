@@ -40,6 +40,28 @@ public class JpaTrainerDao implements TrainerDao {
     }
 
     @Override
+    public Optional<Trainer> findWithTraineesByUsername(String username) {
+        return entityManager.createQuery("""
+                        select t from Trainer t
+                        join fetch t.user u
+                        join fetch t.specialization
+                        left join fetch t.trainees trainee
+                        left join fetch trainee.user
+                        where u.username = :username""", Trainer.class)
+                .setParameter("username", username)
+                .getResultStream()
+                .findFirst();
+    }
+
+    @Override
+    public boolean existsByUsername(String username) {
+        return entityManager.createQuery(
+                        "select count(t) from Trainer t where t.user.username = :username", Long.class)
+                .setParameter("username", username)
+                .getSingleResult() > 0;
+    }
+
+    @Override
     public List<Trainer> findByUsernames(Collection<String> usernames) {
         if (usernames.isEmpty()) {
             return List.of();

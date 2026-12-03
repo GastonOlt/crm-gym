@@ -1,6 +1,5 @@
 package com.crm.gym.service;
 
-import com.crm.gym.dto.Credentials;
 import com.crm.gym.model.Trainee;
 import com.crm.gym.model.Trainer;
 
@@ -10,17 +9,13 @@ public interface TraineeService {
 
     Trainee create(Trainee trainee);
 
-    Trainee getProfile(Credentials credentials);
+    Trainee getProfile(String username);
 
-    void changePassword(Credentials credentials, String newPassword);
+    Trainee update(String username, Trainee changes);
 
-    Trainee update(Credentials credentials, Trainee changes);
+    void delete(String username);
 
-    boolean toggleActive(Credentials credentials);
+    List<Trainer> getUnassignedTrainers(String username);
 
-    void delete(Credentials credentials);
-
-    List<Trainer> getUnassignedTrainers(Credentials credentials);
-
-    List<Trainer> updateTrainers(Credentials credentials, List<String> trainerUsernames);
+    List<Trainer> updateTrainers(String username, List<String> trainerUsernames);
 }

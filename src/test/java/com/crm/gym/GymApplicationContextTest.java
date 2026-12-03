@@ -1,125 +1,261 @@
 package com.crm.gym;
 
 import com.crm.gym.config.AppConfig;
-import com.crm.gym.dto.Credentials;
-import com.crm.gym.dto.TraineeTrainingCriteria;
-import com.crm.gym.dto.TrainerTrainingCriteria;
-import com.crm.gym.exception.AuthenticationException;
-import com.crm.gym.facade.GymFacade;
-import com.crm.gym.model.Trainer;
-import com.crm.gym.model.User;
-import com.crm.gym.service.credentials.PasswordGenerator;
+import com.crm.gym.web.config.WebConfig;
+import com.crm.gym.web.logging.RestCallLoggingFilter;
+import com.crm.gym.web.logging.TransactionIdFilter;
+import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.ContextConfiguration;
+import org.springframework.test.context.ContextHierarchy;
 import org.springframework.test.context.TestPropertySource;
-import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
+import org.springframework.test.context.junit.jupiter.web.SpringJUnitWebConfig;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
 
-import java.time.LocalDate;
-import java.util.List;
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 
-import static com.crm.gym.support.TestEntities.FITNESS;
-import static com.crm.gym.support.TestEntities.YOGA;
-import static com.crm.gym.support.TestEntities.trainee;
-import static com.crm.gym.support.TestEntities.trainer;
-import static com.crm.gym.support.TestEntities.training;
+import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.hamcrest.Matchers.hasSize;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringJUnitConfig(AppConfig.class)
-@TestPropertySource(properties = "db.url=jdbc:h2:mem:gym-facade;DB_CLOSE_DELAY=-1")
+@SpringJUnitWebConfig
+@ContextHierarchy({
+        @ContextConfiguration(classes = AppConfig.class),
+        @ContextConfiguration(classes = WebConfig.class)})
+@TestPropertySource(properties = "db.url=jdbc:h2:mem:gym-api;DB_CLOSE_DELAY=-1")
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 class GymApplicationContextTest {
 
-    private static final TraineeTrainingCriteria ANY_TRAINEE_TRAINING =
-            new TraineeTrainingCriteria(null, null, null, null);
-    private static final TrainerTrainingCriteria ANY_TRAINER_TRAINING = new TrainerTrainingCriteria(null, null, null);
+    private static final long YOGA_ID = 2L;
+    private static final long FITNESS_ID = 1L;
 
     @Autowired
-    private GymFacade gym;
+    private WebApplicationContext context;
 
-    private Credentials trainee;
-    private Credentials yogaTrainer;
-    private Credentials fitnessTrainer;
+    private MockMvc mockMvc;
+    private String[] trainee;
+    private String[] yogaTrainer;
+    private String[] fitnessTrainer;
 
     @BeforeEach
-    void setUp() {
-        yogaTrainer = credentialsOf(gym.createTrainer(trainer("Maria", "Lopez", YOGA)).getUser());
-        fitnessTrainer = credentialsOf(gym.createTrainer(trainer("Carlos", "Diaz", FITNESS)).getUser());
-        trainee = credentialsOf(gym.createTrainee(trainee("John", "Smith")).getUser());
+    void setUp() throws Exception {
+        mockMvc = MockMvcBuilders.webAppContextSetup(context)
+                .addFilters(new TransactionIdFilter(), new RestCallLoggingFilter())
+                .build();
+        yogaTrainer = registerTrainer("Maria", "Lopez", YOGA_ID);
+        fitnessTrainer = registerTrainer("Carlos", "Diaz", FITNESS_ID);
+        trainee = registerTrainee("John", "Smith");
     }
 
     @Test
-    void createShouldGenerateCredentialsAndAvoidUsernamesTakenByOtherProfiles() {
-        User sameNames = gym.createTrainer(trainer("John", "Smith", YOGA)).getUser();
+    void registrationShouldGenerateUniqueCredentialsForTraineesAndTrainers() throws Exception {
+        String[] sameNames = registerTrainer("John", "Smith", YOGA_ID);
 
-        assertEquals("John.Smith", trainee.username());
-        assertEquals(PasswordGenerator.PASSWORD_LENGTH, trainee.password().length());
-        assertEquals("John.Smith1", sameNames.getUsername());
-        assertTrue(gym.authenticateTrainer(yogaTrainer).getUser().isActive());
+        assertEquals("John.Smith", trainee[0]);
+        assertEquals("John.Smith1", sameNames[0]);
+        assertEquals(10, trainee[1].length());
     }
 
     @Test
-    void changePasswordShouldBeCommittedAndInvalidateOldPassword() {
-        gym.changeTraineePassword(trainee, "N3wPassword");
+    void loginShouldAcceptValidCredentialsAndRejectInvalidOnes() throws Exception {
+        mockMvc.perform(as(get("/api/v1/auth/login"), trainee)).andExpect(status().isOk());
 
-        assertThrows(AuthenticationException.class, () -> gym.getTraineeProfile(trainee));
-        assertEquals("John", gym.getTraineeProfile(new Credentials(trainee.username(), "N3wPassword"))
-                .getUser().getFirstName());
+        mockMvc.perform(as(get("/api/v1/auth/login"), new String[]{trainee[0], "wrong"}))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().exists(HttpHeaders.WWW_AUTHENTICATE))
+                .andExpect(jsonPath("$.message").value("Invalid username or password"));
+        mockMvc.perform(get("/api/v1/training-types")).andExpect(status().isUnauthorized());
     }
 
     @Test
-    void updatesAndTogglesShouldBeCommitted() {
-        gym.updateTrainee(trainee, trainee("Johnny", "Smith"));
-        gym.updateTrainer(yogaTrainer, trainer("Maria Jose", "Lopez", YOGA));
+    void changePasswordShouldInvalidateOldPassword() throws Exception {
+        mockMvc.perform(put("/api/v1/auth/password").contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"username":"%s","oldPassword":"%s","newPassword":"N3wPassword"}"""
+                                .formatted(trainee[0], trainee[1])))
+                .andExpect(status().isOk());
 
-        assertFalse(gym.toggleTraineeActive(trainee));
-        assertFalse(gym.toggleTrainerActive(yogaTrainer));
-        assertTrue(gym.toggleTrainerActive(yogaTrainer));
-        assertEquals("Johnny", gym.getTraineeProfile(trainee).getUser().getFirstName());
-        assertFalse(gym.getTraineeProfile(trainee).getUser().isActive());
-        assertEquals("Maria Jose", gym.getTrainerProfile(yogaTrainer).getUser().getFirstName());
-        assertEquals(YOGA, gym.getTrainerProfile(yogaTrainer).getSpecialization().getTrainingTypeName());
+        mockMvc.perform(as(get("/api/v1/auth/login"), trainee)).andExpect(status().isUnauthorized());
+        mockMvc.perform(as(get("/api/v1/auth/login"), new String[]{trainee[0], "N3wPassword"}))
+                .andExpect(status().isOk());
     }
 
     @Test
-    void trainersListShouldBeUpdatedAndReflectedInUnassignedTrainers() {
-        assertEquals(2, gym.getUnassignedTrainers(trainee).size());
+    void traineeProfileShouldBeReadUpdatedAndKeepItsUsername() throws Exception {
+        mockMvc.perform(as(put("/api/v1/trainees/" + trainee[0]), trainee).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"firstName":"Johnny","lastName":"Smith","dateOfBirth":"1998-03-21",
+                                 "address":"221B Baker Street","isActive":true}"""))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.username").value("John.Smith"))
+                .andExpect(jsonPath("$.dateOfBirth").value("1998-03-21"));
 
-        gym.updateTraineeTrainers(trainee, List.of(yogaTrainer.username()));
-
-        assertEquals(List.of(fitnessTrainer.username()), usernamesOf(gym.getUnassignedTrainers(trainee)));
-        assertEquals(List.of(YOGA), gym.getTraineeProfile(trainee).getTrainers().stream()
-                .map(trainer -> trainer.getSpecialization().getTrainingTypeName()).toList());
+        mockMvc.perform(as(get("/api/v1/trainees/" + trainee[0]), trainee))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.firstName").value("Johnny"))
+                .andExpect(jsonPath("$.address").value("221B Baker Street"))
+                .andExpect(jsonPath("$.isActive").value(true))
+                .andExpect(jsonPath("$.trainers", hasSize(0)));
     }
 
     @Test
-    void addTrainingShouldAssignTrainerAndBeFoundByBothProfiles() {
-        gym.addTraining(trainee, fitnessTrainer.username(), training(FITNESS, LocalDate.of(2026, 2, 1)));
+    void trainersListShouldBeUpdatedAndReflectedInProfiles() throws Exception {
+        mockMvc.perform(as(get("/api/v1/trainees/" + trainee[0] + "/unassigned-trainers"), trainee))
+                .andExpect(jsonPath("$", hasSize(2)));
 
-        assertEquals(1, gym.getTraineeTrainings(trainee, ANY_TRAINEE_TRAINING).size());
-        assertEquals(1, gym.getTrainerTrainings(fitnessTrainer, ANY_TRAINER_TRAINING).size());
-        assertEquals(List.of(yogaTrainer.username()), usernamesOf(gym.getUnassignedTrainers(trainee)));
+        mockMvc.perform(as(put("/api/v1/trainees/" + trainee[0] + "/trainers"), trainee)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"trainers\":[{\"username\":\"" + yogaTrainer[0] + "\"}]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].username").value(yogaTrainer[0]))
+                .andExpect(jsonPath("$[0].specialization.trainingType").value("Yoga"));
+
+        mockMvc.perform(as(get("/api/v1/trainees/" + trainee[0] + "/unassigned-trainers"), trainee))
+                .andExpect(jsonPath("$[*].username").value(fitnessTrainer[0]));
+        mockMvc.perform(as(get("/api/v1/trainers/" + yogaTrainer[0]), yogaTrainer))
+                .andExpect(jsonPath("$.specialization.trainingTypeId").value(YOGA_ID))
+                .andExpect(jsonPath("$.trainees[0].username").value(trainee[0]));
     }
 
     @Test
-    void deleteTraineeShouldRemoveProfileAndItsTrainings() {
-        gym.addTraining(trainee, yogaTrainer.username(), training(YOGA, LocalDate.of(2026, 2, 1)));
+    void trainingShouldBeAddedAndFoundByBothProfiles() throws Exception {
+        addTraining(trainee, yogaTrainer[0], "2026-02-01").andExpect(status().isCreated());
+        addTraining(fitnessTrainer, fitnessTrainer[0], "2026-03-01").andExpect(status().isCreated());
 
-        gym.deleteTrainee(trainee);
-
-        assertThrows(AuthenticationException.class, () -> gym.authenticateTrainee(trainee));
-        assertTrue(gym.getTrainerTrainings(yogaTrainer, ANY_TRAINER_TRAINING).isEmpty());
+        mockMvc.perform(as(get("/api/v1/trainees/" + trainee[0] + "/trainings"), trainee)
+                        .param("periodFrom", "2026-01-01").param("trainingType", "Yoga"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].trainingType").value("Yoga"))
+                .andExpect(jsonPath("$[0].trainerName").value(yogaTrainer[0]))
+                .andExpect(jsonPath("$[0].trainingDuration").value(60));
+        mockMvc.perform(as(get("/api/v1/trainers/" + fitnessTrainer[0] + "/trainings"), fitnessTrainer)
+                        .param("traineeName", trainee[0]))
+                .andExpect(jsonPath("$[0].traineeName").value(trainee[0]))
+                .andExpect(jsonPath("$[0].trainingDate").value("2026-03-01"));
     }
 
-    private static Credentials credentialsOf(User user) {
-        return new Credentials(user.getUsername(), user.getPassword());
+    @Test
+    void activationShouldNotBeIdempotent() throws Exception {
+        changeStatus("/api/v1/trainers/", yogaTrainer, false).andExpect(status().isOk());
+        changeStatus("/api/v1/trainers/", yogaTrainer, false)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value(containsString("already inactive")));
+
+        addTraining(trainee, yogaTrainer[0], "2026-02-01").andExpect(status().isConflict());
+        changeStatus("/api/v1/trainers/", yogaTrainer, true).andExpect(status().isOk());
+        changeStatus("/api/v1/trainees/", trainee, false).andExpect(status().isOk());
     }
 
-    private static List<String> usernamesOf(List<Trainer> trainers) {
-        return trainers.stream().map(trainer -> trainer.getUser().getUsername()).toList();
+    @Test
+    void deleteTraineeShouldRemoveProfileAndItsTrainings() throws Exception {
+        addTraining(trainee, yogaTrainer[0], "2026-02-01").andExpect(status().isCreated());
+
+        mockMvc.perform(as(delete("/api/v1/trainees/" + trainee[0]), trainee)).andExpect(status().isOk());
+
+        mockMvc.perform(as(get("/api/v1/auth/login"), trainee)).andExpect(status().isUnauthorized());
+        mockMvc.perform(as(get("/api/v1/trainers/" + yogaTrainer[0] + "/trainings"), yogaTrainer))
+                .andExpect(jsonPath("$", hasSize(0)));
+    }
+
+    @Test
+    void usersShouldOnlyAccessTheirOwnProfileWithTheirRole() throws Exception {
+        mockMvc.perform(as(get("/api/v1/trainers/" + trainee[0]), trainee))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(as(get("/api/v1/trainers/" + fitnessTrainer[0]), yogaTrainer))
+                .andExpect(status().isForbidden());
+        addTraining(fitnessTrainer, yogaTrainer[0], "2026-02-01").andExpect(status().isForbidden());
+    }
+
+    @Test
+    void invalidRequestsShouldBeRejectedWithErrorDetails() throws Exception {
+        mockMvc.perform(post("/api/v1/trainees").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"lastName\":\"Smith\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.details[0]").value(containsString("firstName")))
+                .andExpect(jsonPath("$.transactionId").exists());
+        mockMvc.perform(post("/api/v1/trainers").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"firstName\":\"Ana\",\"lastName\":\"Paz\",\"specializationId\":99}"))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(as(get("/api/v1/trainees/" + trainee[0] + "/trainings"), trainee)
+                        .param("periodFrom", "2026-02-01").param("periodTo", "2026-01-01"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(as(get("/api/v1/trainees/" + trainee[0] + "/trainings"), trainee)
+                        .param("periodFrom", "not-a-date"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(as(put("/api/v1/trainings"), trainee)).andExpect(status().isMethodNotAllowed());
+        mockMvc.perform(as(get("/api/v1/unknown"), trainee)).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void trainingTypesAndApiDocumentationShouldBeAvailable() throws Exception {
+        mockMvc.perform(as(get("/api/v1/training-types"), yogaTrainer).header(TransactionIdFilter.HEADER, "tx-123"))
+                .andExpect(status().isOk())
+                .andExpect(header().string(TransactionIdFilter.HEADER, "tx-123"))
+                .andExpect(jsonPath("$", hasSize(5)))
+                .andExpect(jsonPath("$[1].trainingType").value("Yoga"));
+
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.paths['/api/v1/trainees/{username}'].patch").exists())
+                .andExpect(jsonPath("$.components.securitySchemes.basicAuth.scheme").value("basic"));
+    }
+
+    private String[] registerTrainee(String firstName, String lastName) throws Exception {
+        return register("/api/v1/trainees",
+                "{\"firstName\":\"%s\",\"lastName\":\"%s\"}".formatted(firstName, lastName));
+    }
+
+    private String[] registerTrainer(String firstName, String lastName, long specializationId) throws Exception {
+        return register("/api/v1/trainers", "{\"firstName\":\"%s\",\"lastName\":\"%s\",\"specializationId\":%d}"
+                .formatted(firstName, lastName, specializationId));
+    }
+
+    private String[] register(String path, String body) throws Exception {
+        MvcResult result = mockMvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated())
+                .andExpect(header().string(HttpHeaders.LOCATION, containsString(path + "/")))
+                .andReturn();
+        String json = result.getResponse().getContentAsString();
+        return new String[]{JsonPath.read(json, "$.username"), JsonPath.read(json, "$.password")};
+    }
+
+    private ResultActions addTraining(String[] caller, String trainerUsername,
+                                                                          String date) throws Exception {
+        return mockMvc.perform(as(post("/api/v1/trainings"), caller).contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"traineeUsername":"%s","trainerUsername":"%s","trainingName":"Session",
+                         "trainingDate":"%s","trainingDuration":60}""".formatted(trainee[0], trainerUsername, date)));
+    }
+
+    private ResultActions changeStatus(String path, String[] user,
+                                                                           boolean active) throws Exception {
+        return mockMvc.perform(as(patch(path + user[0]), user).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"isActive\":" + active + "}"));
+    }
+
+    private static MockHttpServletRequestBuilder as(MockHttpServletRequestBuilder request, String[] credentials) {
+        String token = Base64.getEncoder()
+                .encodeToString((credentials[0] + ":" + credentials[1]).getBytes(StandardCharsets.UTF_8));
+        return request.header(HttpHeaders.AUTHORIZATION, "Basic " + token);
     }
 }

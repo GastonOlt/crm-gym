@@ -94,4 +94,13 @@ class JpaTraineeDaoTest extends JpaDaoTest {
         assertEquals(1, count(Trainer.class));
         assertEquals(1, count(User.class));
     }
+
+    @Test
+    void existsByUsernameShouldBeTrueOnlyForTrainees() {
+        persistTrainee("John.Smith");
+        persistTrainer("Maria.Lopez", YOGA);
+
+        assertTrue(traineeDao.existsByUsername("John.Smith"));
+        assertFalse(traineeDao.existsByUsername("Maria.Lopez"));
+    }
 }

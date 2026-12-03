@@ -6,6 +6,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.springframework.stereotype.Repository;
 
+import java.util.List;
 import java.util.Optional;
 
 @Repository
@@ -15,11 +16,13 @@ public class JpaTrainingTypeDao implements TrainingTypeDao {
     private EntityManager entityManager;
 
     @Override
-    public Optional<TrainingType> findByName(String trainingTypeName) {
-        return entityManager.createQuery(
-                        "select t from TrainingType t where t.trainingTypeName = :name", TrainingType.class)
-                .setParameter("name", trainingTypeName)
-                .getResultStream()
-                .findFirst();
+    public List<TrainingType> findAll() {
+        return entityManager.createQuery("select t from TrainingType t order by t.id", TrainingType.class)
+                .getResultList();
+    }
+
+    @Override
+    public Optional<TrainingType> findById(Long id) {
+        return Optional.ofNullable(entityManager.find(TrainingType.class, id));
     }
 }

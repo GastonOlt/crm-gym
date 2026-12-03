@@ -2,12 +2,9 @@ package com.crm.gym.service.impl;
 
 import com.crm.gym.dao.TraineeDao;
 import com.crm.gym.dao.TrainerDao;
-import com.crm.gym.dto.Credentials;
-import com.crm.gym.exception.AuthenticationException;
 import com.crm.gym.exception.EntityNotFoundException;
 import com.crm.gym.model.Trainee;
 import com.crm.gym.model.Trainer;
-import com.crm.gym.service.AuthenticationService;
 import com.crm.gym.service.credentials.PasswordGenerator;
 import com.crm.gym.service.credentials.UsernameGenerator;
 import org.junit.jupiter.api.BeforeEach;
@@ -22,7 +19,6 @@ import java.util.Optional;
 import java.util.Set;
 
 import static com.crm.gym.support.TestEntities.PASSWORD;
-import static com.crm.gym.support.TestEntities.credentials;
 import static com.crm.gym.support.TestEntities.trainee;
 import static com.crm.gym.support.TestEntities.trainer;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -39,16 +35,13 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class TraineeServiceImplTest {
 
-    private static final Credentials CREDENTIALS = credentials("John.Smith");
+    private static final String USERNAME = "John.Smith";
 
     @Mock
     private TraineeDao traineeDao;
 
     @Mock
     private TrainerDao trainerDao;
-
-    @Mock
-    private AuthenticationService authenticationService;
 
     @Mock
     private UsernameGenerator usernameGenerator;
@@ -63,7 +56,6 @@ class TraineeServiceImplTest {
         traineeService = new TraineeServiceImpl();
         traineeService.setTraineeDao(traineeDao);
         traineeService.setTrainerDao(trainerDao);
-        traineeService.setAuthenticationService(authenticationService);
         traineeService.setUsernameGenerator(usernameGenerator);
         traineeService.setPasswordGenerator(passwordGenerator);
     }
@@ -105,113 +97,96 @@ class TraineeServiceImplTest {
     }
 
     @Test
-    void getProfileShouldReturnAuthenticatedTraineeWithTrainers() {
-        Trainee trainee = trainee("John.Smith");
-        givenAuthenticatedWithTrainers(trainee);
+    void getProfileShouldReturnTraineeWithTrainers() {
+        Trainee trainee = givenTraineeWithTrainers();
 
-        assertSame(trainee, traineeService.getProfile(CREDENTIALS));
+        assertSame(trainee, traineeService.getProfile(USERNAME));
     }
 
     @Test
-    void getProfileShouldFailWhenTraineeDisappearsAfterAuthentication() {
-        when(authenticationService.authenticateTrainee(CREDENTIALS)).thenReturn(trainee("John.Smith"));
-        when(traineeDao.findWithTrainersByUsername("John.Smith")).thenReturn(Optional.empty());
+    void getProfileShouldFailWhenTraineeDoesNotExist() {
+        when(traineeDao.findWithTrainersByUsername(USERNAME)).thenReturn(Optional.empty());
 
-        assertThrows(EntityNotFoundException.class, () -> traineeService.getProfile(CREDENTIALS));
-    }
-
-    @Test
-    void changePasswordShouldReplaceStoredPassword() {
-        Trainee trainee = trainee("John.Smith");
-        when(authenticationService.authenticateTrainee(CREDENTIALS)).thenReturn(trainee);
-
-        traineeService.changePassword(CREDENTIALS, "N3wPassword");
-
-        assertEquals("N3wPassword", trainee.getUser().getPassword());
-    }
-
-    @Test
-    void changePasswordShouldKeepPasswordWhenNewOneIsBlank() {
-        Trainee trainee = trainee("John.Smith");
-        when(authenticationService.authenticateTrainee(CREDENTIALS)).thenReturn(trainee);
-
-        assertThrows(IllegalArgumentException.class, () -> traineeService.changePassword(CREDENTIALS, " "));
-        assertEquals(PASSWORD, trainee.getUser().getPassword());
+        assertThrows(EntityNotFoundException.class, () -> traineeService.getProfile(USERNAME));
     }
 
     @Test
     void updateShouldApplyChangesAndKeepCredentials() {
-        Trainee trainee = trainee("John.Smith");
+        givenTraineeWithTrainers();
         Trainee changes = trainee("Johnny", "Smith");
         changes.setAddress("221B Baker Street");
         changes.setDateOfBirth(LocalDate.of(2000, 1, 1));
-        when(authenticationService.authenticateTrainee(CREDENTIALS)).thenReturn(trainee);
+        changes.getUser().setActive(false);
 
-        Trainee updated = traineeService.update(CREDENTIALS, changes);
+        Trainee updated = traineeService.update(USERNAME, changes);
 
         assertEquals("Johnny", updated.getUser().getFirstName());
         assertEquals("221B Baker Street", updated.getAddress());
         assertEquals(LocalDate.of(2000, 1, 1), updated.getDateOfBirth());
-        assertEquals("John.Smith", updated.getUser().getUsername());
+        assertFalse(updated.getUser().isActive());
+        assertEquals(USERNAME, updated.getUser().getUsername());
         assertEquals(PASSWORD, updated.getUser().getPassword());
     }
 
     @Test
     void updateShouldRejectChangesWhenLastNameIsMissing() {
-        Trainee trainee = trainee("John.Smith");
         Trainee changes = trainee("Johnny", null);
-        when(authenticationService.authenticateTrainee(CREDENTIALS)).thenReturn(trainee);
 
-        assertThrows(IllegalArgumentException.class, () -> traineeService.update(CREDENTIALS, changes));
-        assertEquals("John", trainee.getUser().getFirstName());
+        assertThrows(IllegalArgumentException.class, () -> traineeService.update(USERNAME, changes));
+        verifyNoInteractions(traineeDao);
     }
 
     @Test
-    void toggleActiveShouldSwitchStateOnEveryCall() {
-        Trainee trainee = trainee("John.Smith");
-        when(authenticationService.authenticateTrainee(CREDENTIALS)).thenReturn(trainee);
+    void updateShouldFailWhenTraineeDoesNotExist() {
+        when(traineeDao.findWithTrainersByUsername(USERNAME)).thenReturn(Optional.empty());
+        Trainee changes = trainee("Johnny", "Smith");
 
-        assertFalse(traineeService.toggleActive(CREDENTIALS));
-        assertTrue(traineeService.toggleActive(CREDENTIALS));
-        assertTrue(trainee.getUser().isActive());
+        assertThrows(EntityNotFoundException.class, () -> traineeService.update(USERNAME, changes));
     }
 
     @Test
-    void deleteShouldRemoveAuthenticatedTrainee() {
-        Trainee trainee = trainee("John.Smith");
-        when(authenticationService.authenticateTrainee(CREDENTIALS)).thenReturn(trainee);
+    void deleteShouldRemoveTrainee() {
+        Trainee trainee = trainee(USERNAME);
+        when(traineeDao.findByUsername(USERNAME)).thenReturn(Optional.of(trainee));
 
-        traineeService.delete(CREDENTIALS);
+        traineeService.delete(USERNAME);
 
         verify(traineeDao).delete(trainee);
     }
 
     @Test
-    void deleteShouldNotTouchStorageWhenAuthenticationFails() {
-        when(authenticationService.authenticateTrainee(CREDENTIALS)).thenThrow(new AuthenticationException());
+    void deleteShouldFailWhenTraineeDoesNotExist() {
+        when(traineeDao.findByUsername(USERNAME)).thenReturn(Optional.empty());
 
-        assertThrows(AuthenticationException.class, () -> traineeService.delete(CREDENTIALS));
-        verifyNoInteractions(traineeDao);
+        assertThrows(EntityNotFoundException.class, () -> traineeService.delete(USERNAME));
+        verify(traineeDao, never()).delete(any());
     }
 
     @Test
-    void getUnassignedTrainersShouldQueryByAuthenticatedUsername() {
+    void getUnassignedTrainersShouldQueryActiveTrainersNotAssignedToTrainee() {
         List<Trainer> trainers = List.of(trainer("Maria.Lopez"));
-        when(authenticationService.authenticateTrainee(CREDENTIALS)).thenReturn(trainee("John.Smith"));
-        when(trainerDao.findActiveNotAssignedToTrainee("John.Smith")).thenReturn(trainers);
+        when(traineeDao.existsByUsername(USERNAME)).thenReturn(true);
+        when(trainerDao.findActiveNotAssignedToTrainee(USERNAME)).thenReturn(trainers);
 
-        assertEquals(trainers, traineeService.getUnassignedTrainers(CREDENTIALS));
+        assertEquals(trainers, traineeService.getUnassignedTrainers(USERNAME));
+    }
+
+    @Test
+    void getUnassignedTrainersShouldFailWhenTraineeDoesNotExist() {
+        when(traineeDao.existsByUsername(USERNAME)).thenReturn(false);
+
+        assertThrows(EntityNotFoundException.class, () -> traineeService.getUnassignedTrainers(USERNAME));
+        verifyNoInteractions(trainerDao);
     }
 
     @Test
     void updateTrainersShouldReplaceAssignedTrainers() {
-        Trainee trainee = trainee("John.Smith");
+        Trainee trainee = givenTraineeWithTrainers();
         trainee.getTrainers().add(trainer("Old.Trainer"));
         Trainer maria = trainer("Maria.Lopez");
-        givenAuthenticatedWithTrainers(trainee);
         when(trainerDao.findByUsernames(Set.of("Maria.Lopez"))).thenReturn(List.of(maria));
 
-        List<Trainer> updated = traineeService.updateTrainers(CREDENTIALS, List.of("Maria.Lopez"));
+        List<Trainer> updated = traineeService.updateTrainers(USERNAME, List.of("Maria.Lopez"));
 
         assertEquals(List.of(maria), updated);
         assertEquals(Set.of(maria), trainee.getTrainers());
@@ -219,27 +194,25 @@ class TraineeServiceImplTest {
 
     @Test
     void updateTrainersShouldFailAndKeepTrainersWhenSomeTrainerIsUnknown() {
-        Trainee trainee = trainee("John.Smith");
+        Trainee trainee = givenTraineeWithTrainers();
         Trainer current = trainer("Old.Trainer");
         trainee.getTrainers().add(current);
-        givenAuthenticatedWithTrainers(trainee);
         when(trainerDao.findByUsernames(any())).thenReturn(List.of(trainer("Maria.Lopez")));
         List<String> requested = List.of("Maria.Lopez", "Unknown.Trainer");
 
-        assertThrows(EntityNotFoundException.class, () -> traineeService.updateTrainers(CREDENTIALS, requested));
+        assertThrows(EntityNotFoundException.class, () -> traineeService.updateTrainers(USERNAME, requested));
         assertEquals(Set.of(current), trainee.getTrainers());
     }
 
     @Test
     void updateTrainersShouldRejectMissingList() {
-        givenAuthenticatedWithTrainers(trainee("John.Smith"));
-
-        assertThrows(IllegalArgumentException.class, () -> traineeService.updateTrainers(CREDENTIALS, null));
-        verify(trainerDao, never()).findByUsernames(any());
+        assertThrows(IllegalArgumentException.class, () -> traineeService.updateTrainers(USERNAME, null));
+        verifyNoInteractions(traineeDao, trainerDao);
     }
 
-    private void givenAuthenticatedWithTrainers(Trainee trainee) {
-        when(authenticationService.authenticateTrainee(CREDENTIALS)).thenReturn(trainee);
-        when(traineeDao.findWithTrainersByUsername(trainee.getUser().getUsername())).thenReturn(Optional.of(trainee));
+    private Trainee givenTraineeWithTrainers() {
+        Trainee trainee = trainee(USERNAME);
+        when(traineeDao.findWithTrainersByUsername(USERNAME)).thenReturn(Optional.of(trainee));
+        return trainee;
     }
 }

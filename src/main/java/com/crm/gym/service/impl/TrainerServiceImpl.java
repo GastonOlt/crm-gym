@@ -2,12 +2,10 @@ package com.crm.gym.service.impl;
 
 import com.crm.gym.dao.TrainerDao;
 import com.crm.gym.dao.TrainingTypeDao;
-import com.crm.gym.dto.Credentials;
 import com.crm.gym.exception.EntityNotFoundException;
 import com.crm.gym.model.Trainer;
 import com.crm.gym.model.TrainingType;
 import com.crm.gym.model.User;
-import com.crm.gym.service.AuthenticationService;
 import com.crm.gym.service.TrainerService;
 import com.crm.gym.service.credentials.PasswordGenerator;
 import com.crm.gym.service.credentials.UsernameGenerator;
@@ -17,9 +15,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Objects;
+
 import static com.crm.gym.service.impl.Preconditions.requireNames;
 import static com.crm.gym.service.impl.Preconditions.requirePresent;
-import static com.crm.gym.service.impl.Preconditions.requireText;
 
 @Service
 public class TrainerServiceImpl implements TrainerService {
@@ -28,7 +27,6 @@ public class TrainerServiceImpl implements TrainerService {
 
     private TrainerDao trainerDao;
     private TrainingTypeDao trainingTypeDao;
-    private AuthenticationService authenticationService;
     private UsernameGenerator usernameGenerator;
     private PasswordGenerator passwordGenerator;
 
@@ -40,11 +38,6 @@ public class TrainerServiceImpl implements TrainerService {
     @Autowired
     public void setTrainingTypeDao(TrainingTypeDao trainingTypeDao) {
         this.trainingTypeDao = trainingTypeDao;
-    }
-
-    @Autowired
-    public void setAuthenticationService(AuthenticationService authenticationService) {
-        this.authenticationService = authenticationService;
     }
 
     @Autowired
@@ -64,9 +57,7 @@ public class TrainerServiceImpl implements TrainerService {
         User user = trainer.getUser();
         requireNames(user);
         requirePresent(trainer.getSpecialization(), "specialization");
-        String specialization = trainer.getSpecialization().getTrainingTypeName();
-        requireText(specialization, "specialization");
-        trainer.setSpecialization(findTrainingType(specialization));
+        trainer.setSpecialization(findTrainingType(trainer.getSpecialization().getId()));
         user.setUsername(usernameGenerator.generate(user.getFirstName(), user.getLastName()));
         user.setPassword(passwordGenerator.generate());
         user.setActive(true);
@@ -77,48 +68,46 @@ public class TrainerServiceImpl implements TrainerService {
 
     @Override
     @Transactional(readOnly = true)
-    public Trainer getProfile(Credentials credentials) {
-        Trainer trainer = authenticationService.authenticateTrainer(credentials);
-        log.debug("Trainer profile selected: username={}", trainer.getUser().getUsername());
+    public Trainer getProfile(String username) {
+        Trainer trainer = findWithTrainees(username);
+        log.debug("Trainer profile selected: username={}", username);
         return trainer;
     }
 
     @Override
     @Transactional
-    public void changePassword(Credentials credentials, String newPassword) {
-        Trainer trainer = authenticationService.authenticateTrainer(credentials);
-        requireText(newPassword, "newPassword");
-        trainer.getUser().setPassword(newPassword);
-        log.info("Trainer password changed: username={}", trainer.getUser().getUsername());
-    }
-
-    @Override
-    @Transactional
-    public Trainer update(Credentials credentials, Trainer changes) {
-        Trainer trainer = authenticationService.authenticateTrainer(credentials);
+    public Trainer update(String username, Trainer changes) {
         requirePresent(changes, "trainer");
         requireNames(changes.getUser());
+        Trainer trainer = findWithTrainees(username);
+        requireSameSpecialization(trainer, changes.getSpecialization());
         User user = trainer.getUser();
         user.setFirstName(changes.getUser().getFirstName());
         user.setLastName(changes.getUser().getLastName());
-        log.info("Trainer updated: username={}", user.getUsername());
+        user.setActive(changes.getUser().isActive());
+        log.info("Trainer updated: username={}", username);
         return trainer;
     }
 
-    @Override
-    @Transactional
-    public boolean toggleActive(Credentials credentials) {
-        Trainer trainer = authenticationService.authenticateTrainer(credentials);
-        User user = trainer.getUser();
-        user.setActive(!user.isActive());
-        log.info("Trainer {}: username={}", user.isActive() ? "activated" : "deactivated", user.getUsername());
-        return user.isActive();
+    private Trainer findWithTrainees(String username) {
+        return trainerDao.findWithTraineesByUsername(username)
+                .orElseThrow(() -> new EntityNotFoundException(Trainer.class, username));
     }
 
-    private TrainingType findTrainingType(String trainingTypeName) {
-        return trainingTypeDao.findByName(trainingTypeName).orElseThrow(() -> {
-            log.warn("Trainer rejected, unknown training type: {}", trainingTypeName);
-            return new EntityNotFoundException(TrainingType.class, trainingTypeName);
+    private TrainingType findTrainingType(Long id) {
+        requirePresent(id, "specialization");
+        return trainingTypeDao.findById(id).orElseThrow(() -> {
+            log.warn("Trainer rejected, unknown training type id: {}", id);
+            return new EntityNotFoundException(TrainingType.class, id);
         });
+    }
+
+    private static void requireSameSpecialization(Trainer trainer, TrainingType requested) {
+        if (requested != null && requested.getId() != null
+                && !Objects.equals(requested.getId(), trainer.getSpecialization().getId())) {
+            log.warn("Trainer update rejected, specialization is read-only: username={}",
+                    trainer.getUser().getUsername());
+            throw new IllegalArgumentException("specialization is read-only and cannot be changed");
+        }
     }
 }

@@ -2,11 +2,11 @@ package com.crm.gym.service.impl;
 
 import com.crm.gym.dao.TraineeDao;
 import com.crm.gym.dao.TrainerDao;
+import com.crm.gym.dao.UserDao;
+import com.crm.gym.dto.AuthenticatedUser;
 import com.crm.gym.dto.Credentials;
 import com.crm.gym.exception.AuthenticationException;
-import com.crm.gym.model.Trainee;
-import com.crm.gym.model.Trainer;
-import com.crm.gym.model.User;
+import com.crm.gym.model.UserRole;
 import com.crm.gym.service.AuthenticationService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -21,8 +21,14 @@ public class AuthenticationServiceImpl implements AuthenticationService {
 
     private static final Logger log = LoggerFactory.getLogger(AuthenticationServiceImpl.class);
 
+    private UserDao userDao;
     private TraineeDao traineeDao;
     private TrainerDao trainerDao;
+
+    @Autowired
+    public void setUserDao(UserDao userDao) {
+        this.userDao = userDao;
+    }
 
     @Autowired
     public void setTraineeDao(TraineeDao traineeDao) {
@@ -36,32 +42,30 @@ public class AuthenticationServiceImpl implements AuthenticationService {
 
     @Override
     @Transactional(readOnly = true)
-    public Trainee authenticateTrainee(Credentials credentials) {
+    public AuthenticatedUser authenticate(Credentials credentials) {
         requirePresent(credentials, "credentials");
-        Trainee trainee = traineeDao.findByUsername(credentials.username())
-                .filter(found -> passwordMatches(found.getUser(), credentials))
-                .orElseThrow(() -> authenticationFailed("Trainee", credentials));
-        log.debug("Trainee authenticated: username={}", credentials.username());
-        return trainee;
+        String username = credentials.username();
+        userDao.findByUsername(username)
+                .filter(user -> user.getPassword().equals(credentials.password()))
+                .orElseThrow(() -> authenticationFailed(username));
+        AuthenticatedUser authenticated = new AuthenticatedUser(username, resolveRole(username));
+        log.debug("User authenticated: username={}, role={}", username, authenticated.role());
+        return authenticated;
     }
 
-    @Override
-    @Transactional(readOnly = true)
-    public Trainer authenticateTrainer(Credentials credentials) {
-        requirePresent(credentials, "credentials");
-        Trainer trainer = trainerDao.findByUsername(credentials.username())
-                .filter(found -> passwordMatches(found.getUser(), credentials))
-                .orElseThrow(() -> authenticationFailed("Trainer", credentials));
-        log.debug("Trainer authenticated: username={}", credentials.username());
-        return trainer;
+    private UserRole resolveRole(String username) {
+        if (traineeDao.existsByUsername(username)) {
+            return UserRole.TRAINEE;
+        }
+        if (trainerDao.existsByUsername(username)) {
+            return UserRole.TRAINER;
+        }
+        log.error("User without trainee or trainer profile: username={}", username);
+        throw new AuthenticationException();
     }
 
-    private static boolean passwordMatches(User user, Credentials credentials) {
-        return user.getPassword().equals(credentials.password());
-    }
-
-    private static AuthenticationException authenticationFailed(String profile, Credentials credentials) {
-        log.warn("{} authentication failed: username={}", profile, credentials.username());
+    private static AuthenticationException authenticationFailed(String username) {
+        log.warn("Authentication failed: username={}", username);
         return new AuthenticationException();
     }
 }

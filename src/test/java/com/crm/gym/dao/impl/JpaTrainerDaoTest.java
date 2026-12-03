@@ -17,6 +17,7 @@ import static com.crm.gym.support.TestEntities.trainer;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 class JpaTrainerDaoTest extends JpaDaoTest {
 
@@ -96,5 +97,34 @@ class JpaTrainerDaoTest extends JpaDaoTest {
 
     private static Set<String> usernamesOf(List<Trainer> trainers) {
         return Set.copyOf(trainers.stream().map(trainer -> trainer.getUser().getUsername()).toList());
+    }
+
+    @Test
+    void existsByUsernameShouldBeTrueOnlyForTrainers() {
+        persistTrainer("Maria.Lopez", YOGA);
+        persistTrainee("John.Smith");
+
+        assertTrue(trainerDao.existsByUsername("Maria.Lopez"));
+        assertFalse(trainerDao.existsByUsername("John.Smith"));
+    }
+
+    @Test
+    void findWithTraineesByUsernameShouldFetchAssignedTrainees() {
+        Trainer trainer = persistTrainer("Maria.Lopez", YOGA);
+        Trainee trainee = persistTrainee("John.Smith");
+        trainee.getTrainers().add(trainer);
+        persistTrainee("Jane.Doe");
+        flushAndClear();
+
+        Trainer found = trainerDao.findWithTraineesByUsername("Maria.Lopez").orElseThrow();
+
+        assertTrue(Hibernate.isInitialized(found.getTrainees()));
+        assertEquals(Set.of("John.Smith"), Set.copyOf(found.getTrainees().stream()
+                .map(assigned -> assigned.getUser().getUsername()).toList()));
+    }
+
+    @Test
+    void findWithTraineesByUsernameShouldReturnEmptyWhenUsernameIsUnknown() {
+        assertTrue(trainerDao.findWithTraineesByUsername("Unknown.User").isEmpty());
     }
 }

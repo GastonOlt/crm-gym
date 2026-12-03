@@ -6,6 +6,8 @@ import com.crm.gym.support.JpaDaoTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
+import java.util.List;
+
 import static com.crm.gym.support.TestEntities.YOGA;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -16,17 +18,21 @@ class JpaTrainingTypeDaoTest extends JpaDaoTest {
     private TrainingTypeDao trainingTypeDao;
 
     @Test
-    void findByNameShouldReturnPreloadedTrainingType() {
-        assertEquals(YOGA, trainingTypeDao.findByName(YOGA).map(TrainingType::getTrainingTypeName).orElseThrow());
+    void findAllShouldReturnPreloadedTrainingTypesOrderedById() {
+        List<String> names = trainingTypeDao.findAll().stream().map(TrainingType::getTrainingTypeName).toList();
+
+        assertEquals(List.of("Fitness", "Yoga", "Zumba", "Stretching", "Resistance"), names);
     }
 
     @Test
-    void findByNameShouldReturnEmptyWhenTypeIsUnknown() {
-        assertTrue(trainingTypeDao.findByName("Pilates").isEmpty());
+    void findByIdShouldReturnTrainingType() {
+        Long yogaId = trainingType(YOGA).getId();
+
+        assertEquals(YOGA, trainingTypeDao.findById(yogaId).map(TrainingType::getTrainingTypeName).orElseThrow());
     }
 
     @Test
-    void trainingTypesShouldBePreloadedAsConstantList() {
-        assertEquals(5, count(TrainingType.class));
+    void findByIdShouldReturnEmptyWhenIdIsUnknown() {
+        assertTrue(trainingTypeDao.findById(999L).isEmpty());
     }
 }

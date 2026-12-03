@@ -12,5 +12,7 @@ public interface TraineeDao {
 
     Optional<Trainee> findWithTrainersByUsername(String username);
 
+    boolean existsByUsername(String username);
+
     void delete(Trainee trainee);
 }

@@ -2,10 +2,11 @@ package com.crm.gym.service.impl;
 
 import com.crm.gym.dao.TraineeDao;
 import com.crm.gym.dao.TrainerDao;
+import com.crm.gym.dao.UserDao;
+import com.crm.gym.dto.AuthenticatedUser;
 import com.crm.gym.dto.Credentials;
 import com.crm.gym.exception.AuthenticationException;
-import com.crm.gym.model.Trainee;
-import com.crm.gym.model.Trainer;
+import com.crm.gym.model.UserRole;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -15,15 +16,19 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.util.Optional;
 
 import static com.crm.gym.support.TestEntities.credentials;
-import static com.crm.gym.support.TestEntities.trainee;
-import static com.crm.gym.support.TestEntities.trainer;
-import static org.junit.jupiter.api.Assertions.assertSame;
+import static com.crm.gym.support.TestEntities.user;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class AuthenticationServiceImplTest {
+
+    private static final String USERNAME = "John.Smith";
+
+    @Mock
+    private UserDao userDao;
 
     @Mock
     private TraineeDao traineeDao;
@@ -36,53 +41,63 @@ class AuthenticationServiceImplTest {
     @BeforeEach
     void setUp() {
         authenticationService = new AuthenticationServiceImpl();
+        authenticationService.setUserDao(userDao);
         authenticationService.setTraineeDao(traineeDao);
         authenticationService.setTrainerDao(trainerDao);
     }
 
     @Test
-    void authenticateTraineeShouldReturnTraineeWhenPasswordMatches() {
-        Trainee trainee = trainee("John.Smith");
-        when(traineeDao.findByUsername("John.Smith")).thenReturn(Optional.of(trainee));
+    void authenticateShouldResolveTraineeRole() {
+        givenUser();
+        when(traineeDao.existsByUsername(USERNAME)).thenReturn(true);
 
-        assertSame(trainee, authenticationService.authenticateTrainee(credentials("John.Smith")));
+        AuthenticatedUser authenticated = authenticationService.authenticate(credentials(USERNAME));
+
+        assertEquals(new AuthenticatedUser(USERNAME, UserRole.TRAINEE), authenticated);
+        verifyNoInteractions(trainerDao);
     }
 
     @Test
-    void authenticateTraineeShouldFailWhenPasswordDoesNotMatch() {
-        when(traineeDao.findByUsername("John.Smith")).thenReturn(Optional.of(trainee("John.Smith")));
-        Credentials wrongPassword = new Credentials("John.Smith", "wrong");
+    void authenticateShouldResolveTrainerRole() {
+        givenUser();
+        when(traineeDao.existsByUsername(USERNAME)).thenReturn(false);
+        when(trainerDao.existsByUsername(USERNAME)).thenReturn(true);
 
-        assertThrows(AuthenticationException.class, () -> authenticationService.authenticateTrainee(wrongPassword));
+        assertEquals(UserRole.TRAINER, authenticationService.authenticate(credentials(USERNAME)).role());
     }
 
     @Test
-    void authenticateTraineeShouldFailWhenUsernameIsUnknown() {
-        when(traineeDao.findByUsername("Unknown.User")).thenReturn(Optional.empty());
-        Credentials unknown = credentials("Unknown.User");
+    void authenticateShouldFailWhenPasswordDoesNotMatch() {
+        givenUser();
+        Credentials wrongPassword = new Credentials(USERNAME, "wrong");
 
-        assertThrows(AuthenticationException.class, () -> authenticationService.authenticateTrainee(unknown));
+        assertThrows(AuthenticationException.class, () -> authenticationService.authenticate(wrongPassword));
+        verifyNoInteractions(traineeDao, trainerDao);
     }
 
     @Test
-    void authenticateTrainerShouldReturnTrainerWhenPasswordMatches() {
-        Trainer trainer = trainer("Maria.Lopez");
-        when(trainerDao.findByUsername("Maria.Lopez")).thenReturn(Optional.of(trainer));
+    void authenticateShouldFailWhenUserDoesNotExist() {
+        when(userDao.findByUsername(USERNAME)).thenReturn(Optional.empty());
+        Credentials credentials = credentials(USERNAME);
 
-        assertSame(trainer, authenticationService.authenticateTrainer(credentials("Maria.Lopez")));
+        assertThrows(AuthenticationException.class, () -> authenticationService.authenticate(credentials));
     }
 
     @Test
-    void authenticateTrainerShouldFailWhenPasswordIsMissing() {
-        when(trainerDao.findByUsername("Maria.Lopez")).thenReturn(Optional.of(trainer("Maria.Lopez")));
-        Credentials withoutPassword = new Credentials("Maria.Lopez", null);
+    void authenticateShouldFailWhenUserHasNoProfile() {
+        givenUser();
+        Credentials credentials = credentials(USERNAME);
 
-        assertThrows(AuthenticationException.class, () -> authenticationService.authenticateTrainer(withoutPassword));
+        assertThrows(AuthenticationException.class, () -> authenticationService.authenticate(credentials));
     }
 
     @Test
     void authenticateShouldRejectMissingCredentials() {
-        assertThrows(IllegalArgumentException.class, () -> authenticationService.authenticateTrainer(null));
-        verifyNoInteractions(trainerDao);
+        assertThrows(IllegalArgumentException.class, () -> authenticationService.authenticate(null));
+        verifyNoInteractions(userDao);
+    }
+
+    private void givenUser() {
+        when(userDao.findByUsername(USERNAME)).thenReturn(Optional.of(user(USERNAME)));
     }
 }

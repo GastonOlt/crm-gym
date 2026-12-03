@@ -27,6 +27,12 @@ public class TrainingType {
         this.trainingTypeName = trainingTypeName;
     }
 
+    public static TrainingType reference(Long id) {
+        TrainingType reference = new TrainingType();
+        reference.id = id;
+        return reference;
+    }
+
     public Long getId() {
         return id;
     }

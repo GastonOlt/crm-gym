@@ -9,6 +9,7 @@ import java.util.Set;
 
 import static com.crm.gym.support.TestEntities.YOGA;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class JpaUserDaoTest extends JpaDaoTest {
 
@@ -23,5 +24,17 @@ class JpaUserDaoTest extends JpaDaoTest {
 
         assertEquals(Set.of("John.Smith", "John.Smith1"),
                 Set.copyOf(userDao.findUsernamesStartingWith("John.Smith")));
+    }
+
+    @Test
+    void findByUsernameShouldReturnUserOfAnyProfile() {
+        persistTrainer("Maria.Lopez", YOGA);
+
+        assertEquals("Maria.Lopez", userDao.findByUsername("Maria.Lopez").orElseThrow().getUsername());
+    }
+
+    @Test
+    void findByUsernameShouldReturnEmptyWhenUsernameIsUnknown() {
+        assertTrue(userDao.findByUsername("Unknown.User").isEmpty());
     }
 }
