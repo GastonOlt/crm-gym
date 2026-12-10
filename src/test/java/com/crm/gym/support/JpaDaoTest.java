@@ -1,18 +1,19 @@
 package com.crm.gym.support;
 
-import com.crm.gym.config.AppConfig;
 import com.crm.gym.model.Trainee;
 import com.crm.gym.model.Trainer;
 import com.crm.gym.model.Training;
 import com.crm.gym.model.TrainingType;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
-import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 
-@SpringJUnitConfig(AppConfig.class)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
+@ActiveProfiles("test")
 @Transactional
 public abstract class JpaDaoTest {
 

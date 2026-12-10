@@ -7,6 +7,7 @@ import com.crm.gym.model.Trainee;
 import com.crm.gym.model.Trainer;
 import com.crm.gym.service.credentials.PasswordGenerator;
 import com.crm.gym.service.credentials.UsernameGenerator;
+import com.crm.gym.metrics.GymMetrics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -49,6 +50,9 @@ class TraineeServiceImplTest {
     @Mock
     private PasswordGenerator passwordGenerator;
 
+    @Mock
+    private GymMetrics gymMetrics;
+
     private TraineeServiceImpl traineeService;
 
     @BeforeEach
@@ -58,6 +62,7 @@ class TraineeServiceImplTest {
         traineeService.setTrainerDao(trainerDao);
         traineeService.setUsernameGenerator(usernameGenerator);
         traineeService.setPasswordGenerator(passwordGenerator);
+        traineeService.setGymMetrics(gymMetrics);
     }
 
     @Test
@@ -72,6 +77,8 @@ class TraineeServiceImplTest {
         assertEquals("John.Smith1", created.getUser().getUsername());
         assertEquals("aB3dE5fG7h", created.getUser().getPassword());
         assertTrue(created.getUser().isActive());
+
+        verify(gymMetrics).traineeRegistered();
     }
 
     @Test

@@ -1,0 +1,8 @@
+spring.datasource.url=jdbc:postgresql://localhost:5432/gym_crm
+spring.datasource.username=your_username
+spring.datasource.password=your_password
+spring.jpa.hibernate.ddl-auto=create
+
+management.endpoint.health.show-details=always
+
+logging.level.com.crm.gym=DEBUG

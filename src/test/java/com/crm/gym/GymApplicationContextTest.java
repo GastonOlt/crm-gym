@@ -1,26 +1,21 @@
 package com.crm.gym;
 
-import com.crm.gym.config.AppConfig;
-import com.crm.gym.web.config.WebConfig;
-import com.crm.gym.web.logging.RestCallLoggingFilter;
 import com.crm.gym.web.logging.TransactionIdFilter;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.annotation.DirtiesContext;
-import org.springframework.test.context.ContextConfiguration;
-import org.springframework.test.context.ContextHierarchy;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.TestPropertySource;
-import org.springframework.test.context.junit.jupiter.web.SpringJUnitWebConfig;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
-import org.springframework.test.web.servlet.setup.MockMvcBuilders;
-import org.springframework.web.context.WebApplicationContext;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
@@ -37,11 +32,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringJUnitWebConfig
-@ContextHierarchy({
-        @ContextConfiguration(classes = AppConfig.class),
-        @ContextConfiguration(classes = WebConfig.class)})
-@TestPropertySource(properties = "db.url=jdbc:h2:mem:gym-api;DB_CLOSE_DELAY=-1")
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+@TestPropertySource(properties = "spring.datasource.url=jdbc:h2:mem:gym-api;DB_CLOSE_DELAY=-1")
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 class GymApplicationContextTest {
 
@@ -49,18 +43,14 @@ class GymApplicationContextTest {
     private static final long FITNESS_ID = 1L;
 
     @Autowired
-    private WebApplicationContext context;
-
     private MockMvc mockMvc;
+
     private String[] trainee;
     private String[] yogaTrainer;
     private String[] fitnessTrainer;
 
     @BeforeEach
     void setUp() throws Exception {
-        mockMvc = MockMvcBuilders.webAppContextSetup(context)
-                .addFilters(new TransactionIdFilter(), new RestCallLoggingFilter())
-                .build();
         yogaTrainer = registerTrainer("Maria", "Lopez", YOGA_ID);
         fitnessTrainer = registerTrainer("Carlos", "Diaz", FITNESS_ID);
         trainee = registerTrainee("John", "Smith");
@@ -218,6 +208,17 @@ class GymApplicationContextTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.paths['/api/v1/trainees/{username}'].patch").exists())
                 .andExpect(jsonPath("$.components.securitySchemes.basicAuth.scheme").value("basic"));
+    }
+
+    @Test
+    void actuatorHealthShouldIncludeCustomIndicatorsWithoutAuthentication() throws Exception {
+        mockMvc.perform(get("/actuator/health"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("UP"))
+                .andExpect(jsonPath("$.components.database.status").value("UP"))
+                .andExpect(jsonPath("$.components.database.details.database").value("H2"))
+                .andExpect(jsonPath("$.components.trainingTypeCatalog.details.trainingTypes").value(5))
+                .andExpect(jsonPath("$.components.memory.status").exists());
     }
 
     private String[] registerTrainee(String firstName, String lastName) throws Exception {

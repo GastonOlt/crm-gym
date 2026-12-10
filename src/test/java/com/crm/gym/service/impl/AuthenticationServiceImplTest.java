@@ -7,6 +7,7 @@ import com.crm.gym.dto.AuthenticatedUser;
 import com.crm.gym.dto.Credentials;
 import com.crm.gym.exception.AuthenticationException;
 import com.crm.gym.model.UserRole;
+import com.crm.gym.metrics.GymMetrics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -20,6 +21,7 @@ import static com.crm.gym.support.TestEntities.user;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -36,6 +38,9 @@ class AuthenticationServiceImplTest {
     @Mock
     private TrainerDao trainerDao;
 
+    @Mock
+    private GymMetrics gymMetrics;
+
     private AuthenticationServiceImpl authenticationService;
 
     @BeforeEach
@@ -44,6 +49,7 @@ class AuthenticationServiceImplTest {
         authenticationService.setUserDao(userDao);
         authenticationService.setTraineeDao(traineeDao);
         authenticationService.setTrainerDao(trainerDao);
+        authenticationService.setGymMetrics(gymMetrics);
     }
 
     @Test
@@ -54,6 +60,8 @@ class AuthenticationServiceImplTest {
         AuthenticatedUser authenticated = authenticationService.authenticate(credentials(USERNAME));
 
         assertEquals(new AuthenticatedUser(USERNAME, UserRole.TRAINEE), authenticated);
+
+        verify(gymMetrics).authenticationSucceeded();
         verifyNoInteractions(trainerDao);
     }
 
@@ -73,6 +81,7 @@ class AuthenticationServiceImplTest {
 
         assertThrows(AuthenticationException.class, () -> authenticationService.authenticate(wrongPassword));
         verifyNoInteractions(traineeDao, trainerDao);
+        verify(gymMetrics).authenticationFailed();
     }
 
     @Test

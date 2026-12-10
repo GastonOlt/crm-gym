@@ -8,5 +8,6 @@ Cada rama representa una tarea del programa.
 | `task-spring-core` | Spring Core    |
 | `task-hibernate`   | Hibernate      |
 | `task-rest`        | REST           | 
+| `task-spring-boot` | Spring Boot    | 
 
 `main` refleja la última tarea entregada.

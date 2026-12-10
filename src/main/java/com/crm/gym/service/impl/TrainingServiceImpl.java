@@ -7,6 +7,7 @@ import com.crm.gym.dto.TraineeTrainingCriteria;
 import com.crm.gym.dto.TrainerTrainingCriteria;
 import com.crm.gym.exception.ConflictException;
 import com.crm.gym.exception.EntityNotFoundException;
+import com.crm.gym.metrics.GymMetrics;
 import com.crm.gym.model.Trainee;
 import com.crm.gym.model.Trainer;
 import com.crm.gym.model.Training;
@@ -32,6 +33,7 @@ public class TrainingServiceImpl implements TrainingService {
     private TrainingDao trainingDao;
     private TraineeDao traineeDao;
     private TrainerDao trainerDao;
+    private GymMetrics gymMetrics;
 
     @Autowired
     public void setTrainingDao(TrainingDao trainingDao) {
@@ -46,6 +48,11 @@ public class TrainingServiceImpl implements TrainingService {
     @Autowired
     public void setTrainerDao(TrainerDao trainerDao) {
         this.trainerDao = trainerDao;
+    }
+
+    @Autowired
+    public void setGymMetrics(GymMetrics gymMetrics) {
+        this.gymMetrics = gymMetrics;
     }
 
     @Override
@@ -65,6 +72,7 @@ public class TrainingServiceImpl implements TrainingService {
         training.setTrainingType(trainer.getSpecialization());
         trainee.getTrainers().add(trainer);
         Training created = trainingDao.save(training);
+        gymMetrics.trainingCreated();
         log.info("Training created: id={}, name={}, trainee={}, trainer={}", created.getId(),
                 created.getTrainingName(), traineeUsername, trainerUsername);
         return created;

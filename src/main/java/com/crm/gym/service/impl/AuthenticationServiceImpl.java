@@ -6,6 +6,7 @@ import com.crm.gym.dao.UserDao;
 import com.crm.gym.dto.AuthenticatedUser;
 import com.crm.gym.dto.Credentials;
 import com.crm.gym.exception.AuthenticationException;
+import com.crm.gym.metrics.GymMetrics;
 import com.crm.gym.model.UserRole;
 import com.crm.gym.service.AuthenticationService;
 import org.slf4j.Logger;
@@ -24,6 +25,7 @@ public class AuthenticationServiceImpl implements AuthenticationService {
     private UserDao userDao;
     private TraineeDao traineeDao;
     private TrainerDao trainerDao;
+    private GymMetrics gymMetrics;
 
     @Autowired
     public void setUserDao(UserDao userDao) {
@@ -40,6 +42,11 @@ public class AuthenticationServiceImpl implements AuthenticationService {
         this.trainerDao = trainerDao;
     }
 
+    @Autowired
+    public void setGymMetrics(GymMetrics gymMetrics) {
+        this.gymMetrics = gymMetrics;
+    }
+
     @Override
     @Transactional(readOnly = true)
     public AuthenticatedUser authenticate(Credentials credentials) {
@@ -49,6 +56,7 @@ public class AuthenticationServiceImpl implements AuthenticationService {
                 .filter(user -> user.getPassword().equals(credentials.password()))
                 .orElseThrow(() -> authenticationFailed(username));
         AuthenticatedUser authenticated = new AuthenticatedUser(username, resolveRole(username));
+        gymMetrics.authenticationSucceeded();
         log.debug("User authenticated: username={}, role={}", username, authenticated.role());
         return authenticated;
     }
@@ -64,7 +72,8 @@ public class AuthenticationServiceImpl implements AuthenticationService {
         throw new AuthenticationException();
     }
 
-    private static AuthenticationException authenticationFailed(String username) {
+    private AuthenticationException authenticationFailed(String username) {
+        gymMetrics.authenticationFailed();
         log.warn("Authentication failed: username={}", username);
         return new AuthenticationException();
     }

@@ -3,6 +3,7 @@ package com.crm.gym.service.impl;
 import com.crm.gym.dao.TrainerDao;
 import com.crm.gym.dao.TrainingTypeDao;
 import com.crm.gym.exception.EntityNotFoundException;
+import com.crm.gym.metrics.GymMetrics;
 import com.crm.gym.model.Trainer;
 import com.crm.gym.model.TrainingType;
 import com.crm.gym.model.User;
@@ -29,6 +30,7 @@ public class TrainerServiceImpl implements TrainerService {
     private TrainingTypeDao trainingTypeDao;
     private UsernameGenerator usernameGenerator;
     private PasswordGenerator passwordGenerator;
+    private GymMetrics gymMetrics;
 
     @Autowired
     public void setTrainerDao(TrainerDao trainerDao) {
@@ -50,6 +52,11 @@ public class TrainerServiceImpl implements TrainerService {
         this.passwordGenerator = passwordGenerator;
     }
 
+    @Autowired
+    public void setGymMetrics(GymMetrics gymMetrics) {
+        this.gymMetrics = gymMetrics;
+    }
+
     @Override
     @Transactional
     public Trainer create(Trainer trainer) {
@@ -62,6 +69,7 @@ public class TrainerServiceImpl implements TrainerService {
         user.setPassword(passwordGenerator.generate());
         user.setActive(true);
         Trainer created = trainerDao.save(trainer);
+        gymMetrics.trainerRegistered();
         log.info("Trainer created: id={}, username={}", created.getId(), user.getUsername());
         return created;
     }

@@ -11,6 +11,7 @@ import com.crm.gym.model.Trainee;
 import com.crm.gym.model.Trainer;
 import com.crm.gym.model.Training;
 import com.crm.gym.model.TrainingType;
+import com.crm.gym.metrics.GymMetrics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -53,6 +54,9 @@ class TrainingServiceImplTest {
     @Mock
     private TrainerDao trainerDao;
 
+    @Mock
+    private GymMetrics gymMetrics;
+
     private TrainingServiceImpl trainingService;
 
     @BeforeEach
@@ -61,6 +65,7 @@ class TrainingServiceImplTest {
         trainingService.setTrainingDao(trainingDao);
         trainingService.setTraineeDao(traineeDao);
         trainingService.setTrainerDao(trainerDao);
+        trainingService.setGymMetrics(gymMetrics);
     }
 
     @Test
@@ -76,6 +81,8 @@ class TrainingServiceImplTest {
         assertSame(trainer, created.getTrainer());
         assertSame(YOGA_TYPE, created.getTrainingType());
         assertTrue(trainee.getTrainers().contains(trainer));
+
+        verify(gymMetrics).trainingCreated();
     }
 
     @Test

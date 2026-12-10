@@ -7,6 +7,7 @@ import com.crm.gym.model.Trainer;
 import com.crm.gym.model.TrainingType;
 import com.crm.gym.service.credentials.PasswordGenerator;
 import com.crm.gym.service.credentials.UsernameGenerator;
+import com.crm.gym.metrics.GymMetrics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -25,6 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -45,6 +47,9 @@ class TrainerServiceImplTest {
     @Mock
     private PasswordGenerator passwordGenerator;
 
+    @Mock
+    private GymMetrics gymMetrics;
+
     private TrainerServiceImpl trainerService;
 
     @BeforeEach
@@ -54,6 +59,7 @@ class TrainerServiceImplTest {
         trainerService.setTrainingTypeDao(trainingTypeDao);
         trainerService.setUsernameGenerator(usernameGenerator);
         trainerService.setPasswordGenerator(passwordGenerator);
+        trainerService.setGymMetrics(gymMetrics);
     }
 
     @Test
@@ -70,6 +76,8 @@ class TrainerServiceImplTest {
         assertEquals(USERNAME, created.getUser().getUsername());
         assertEquals("aB3dE5fG7h", created.getUser().getPassword());
         assertTrue(created.getUser().isActive());
+
+        verify(gymMetrics).trainerRegistered();
     }
 
     @Test
