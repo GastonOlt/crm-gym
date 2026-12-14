@@ -9,6 +9,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.TestPropertySource;
@@ -17,17 +18,18 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
-import java.nio.charset.StandardCharsets;
-import java.util.Base64;
-
 import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -44,6 +46,9 @@ class GymApplicationContextTest {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     private String[] trainee;
     private String[] yogaTrainer;
@@ -66,27 +71,94 @@ class GymApplicationContextTest {
     }
 
     @Test
-    void loginShouldAcceptValidCredentialsAndRejectInvalidOnes() throws Exception {
-        mockMvc.perform(as(get("/api/v1/auth/login"), trainee)).andExpect(status().isOk());
+    void passwordShouldBeStoredHashedWithSalt() {
+        String storedPassword = jdbcTemplate.queryForObject("select password from users where username = ?",
+                String.class, trainee[0]);
 
-        mockMvc.perform(as(get("/api/v1/auth/login"), new String[]{trainee[0], "wrong"}))
+        assertTrue(storedPassword.startsWith("$2"), "BCrypt hash expected");
+        assertFalse(storedPassword.contains(trainee[1]));
+    }
+
+    @Test
+    void loginShouldReturnUsableTokenForValidCredentialsAndRejectInvalidOnes() throws Exception {
+        String token = token(login(trainee[0], trainee[1]).andExpect(status().isOk()));
+        mockMvc.perform(get("/api/v1/trainees/" + trainee[0]).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk());
+
+        login(trainee[0], "wrong")
                 .andExpect(status().isUnauthorized())
                 .andExpect(header().exists(HttpHeaders.WWW_AUTHENTICATE))
                 .andExpect(jsonPath("$.message").value("Invalid username or password"));
-        mockMvc.perform(get("/api/v1/training-types")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void everyEndpointExceptRegistrationAndLoginShouldRequireAValidToken() throws Exception {
+        mockMvc.perform(get("/api/v1/training-types"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("Missing, invalid or expired token"));
+        mockMvc.perform(get("/api/v1/trainees/" + trainee[0]).header(HttpHeaders.AUTHORIZATION, "Bearer not-a-jwt"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(put("/api/v1/auth/password").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"username":"%s","oldPassword":"%s","newPassword":"N3wPassword"}"""
+                        .formatted(trainee[0], trainee[1])))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/api/v1/auth/logout")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void registrationShouldIgnoreAnInvalidTokenSentByTheClient() throws Exception {
+        mockMvc.perform(post("/api/v1/trainees").header(HttpHeaders.AUTHORIZATION, "Bearer expired-or-invalid")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"firstName\":\"Ana\",\"lastName\":\"Paz\"}"))
+                .andExpect(status().isCreated());
+    }
+
+    @Test
+    void userShouldBeBlockedForFiveMinutesAfterThreeFailedLogins() throws Exception {
+        for (int attempt = 0; attempt < 3; attempt++) {
+            login(trainee[0], "wrong").andExpect(status().isUnauthorized());
+        }
+
+        login(trainee[0], trainee[1])
+                .andExpect(status().isLocked())
+                .andExpect(jsonPath("$.message").value(containsString("blocked")));
+        login(yogaTrainer[0], yogaTrainer[1]).andExpect(status().isOk());
+    }
+
+    @Test
+    void logoutShouldRevokeTheToken() throws Exception {
+        mockMvc.perform(as(post("/api/v1/auth/logout"), trainee)).andExpect(status().isOk());
+
+        mockMvc.perform(as(get("/api/v1/trainees/" + trainee[0]), trainee)).andExpect(status().isUnauthorized());
+        String newToken = token(login(trainee[0], trainee[1]).andExpect(status().isOk()));
+        mockMvc.perform(get("/api/v1/trainees/" + trainee[0]).header(HttpHeaders.AUTHORIZATION, "Bearer " + newToken))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void corsShouldAllowConfiguredOriginsOnly() throws Exception {
+        mockMvc.perform(options("/api/v1/trainees/" + trainee[0])
+                        .header(HttpHeaders.ORIGIN, "http://localhost:3000")
+                        .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "GET")
+                        .header(HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS, HttpHeaders.AUTHORIZATION))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, "http://localhost:3000"));
+
+        mockMvc.perform(options("/api/v1/trainees/" + trainee[0])
+                        .header(HttpHeaders.ORIGIN, "http://evil.example")
+                        .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "GET"))
+                .andExpect(status().isForbidden());
     }
 
     @Test
     void changePasswordShouldInvalidateOldPassword() throws Exception {
-        mockMvc.perform(put("/api/v1/auth/password").contentType(MediaType.APPLICATION_JSON)
+        mockMvc.perform(as(put("/api/v1/auth/password"), trainee).contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"username":"%s","oldPassword":"%s","newPassword":"N3wPassword"}"""
                                 .formatted(trainee[0], trainee[1])))
                 .andExpect(status().isOk());
 
-        mockMvc.perform(as(get("/api/v1/auth/login"), trainee)).andExpect(status().isUnauthorized());
-        mockMvc.perform(as(get("/api/v1/auth/login"), new String[]{trainee[0], "N3wPassword"}))
-                .andExpect(status().isOk());
+        login(trainee[0], trainee[1]).andExpect(status().isUnauthorized());
+        login(trainee[0], "N3wPassword").andExpect(status().isOk());
     }
 
     @Test
@@ -162,7 +234,7 @@ class GymApplicationContextTest {
 
         mockMvc.perform(as(delete("/api/v1/trainees/" + trainee[0]), trainee)).andExpect(status().isOk());
 
-        mockMvc.perform(as(get("/api/v1/auth/login"), trainee)).andExpect(status().isUnauthorized());
+        login(trainee[0], trainee[1]).andExpect(status().isUnauthorized());
         mockMvc.perform(as(get("/api/v1/trainers/" + yogaTrainer[0] + "/trainings"), yogaTrainer))
                 .andExpect(jsonPath("$", hasSize(0)));
     }
@@ -207,7 +279,8 @@ class GymApplicationContextTest {
         mockMvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.paths['/api/v1/trainees/{username}'].patch").exists())
-                .andExpect(jsonPath("$.components.securitySchemes.basicAuth.scheme").value("basic"));
+                .andExpect(jsonPath("$.components.securitySchemes.bearerAuth.scheme").value("bearer"))
+                .andExpect(jsonPath("$.paths['/api/v1/auth/logout'].post").exists());
     }
 
     @Test
@@ -219,6 +292,18 @@ class GymApplicationContextTest {
                 .andExpect(jsonPath("$.components.database.details.database").value("H2"))
                 .andExpect(jsonPath("$.components.trainingTypeCatalog.details.trainingTypes").value(5))
                 .andExpect(jsonPath("$.components.memory.status").exists());
+        mockMvc.perform(get("/actuator/info")).andExpect(status().isOk());
+    }
+
+    @Test
+    void actuatorMetricsShouldRequireAToken() throws Exception {
+        mockMvc.perform(get("/actuator/prometheus")).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/actuator/metrics")).andExpect(status().isUnauthorized());
+
+        mockMvc.perform(as(get("/actuator/prometheus"), trainee))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("gym_registrations_total")));
+        mockMvc.perform(as(get("/actuator/metrics"), trainee)).andExpect(status().isOk());
     }
 
     private String[] registerTrainee(String firstName, String lastName) throws Exception {
@@ -237,7 +322,17 @@ class GymApplicationContextTest {
                 .andExpect(header().string(HttpHeaders.LOCATION, containsString(path + "/")))
                 .andReturn();
         String json = result.getResponse().getContentAsString();
-        return new String[]{JsonPath.read(json, "$.username"), JsonPath.read(json, "$.password")};
+        return new String[]{JsonPath.read(json, "$.username"), JsonPath.read(json, "$.password"),
+                JsonPath.read(json, "$.token")};
+    }
+
+    private ResultActions login(String username, String password) throws Exception {
+        return mockMvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"username\":\"%s\",\"password\":\"%s\"}".formatted(username, password)));
+    }
+
+    private static String token(ResultActions login) throws Exception {
+        return JsonPath.read(login.andReturn().getResponse().getContentAsString(), "$.token");
     }
 
     private ResultActions addTraining(String[] caller, String trainerUsername,
@@ -254,9 +349,7 @@ class GymApplicationContextTest {
                 .content("{\"isActive\":" + active + "}"));
     }
 
-    private static MockHttpServletRequestBuilder as(MockHttpServletRequestBuilder request, String[] credentials) {
-        String token = Base64.getEncoder()
-                .encodeToString((credentials[0] + ":" + credentials[1]).getBytes(StandardCharsets.UTF_8));
-        return request.header(HttpHeaders.AUTHORIZATION, "Basic " + token);
+    private static MockHttpServletRequestBuilder as(MockHttpServletRequestBuilder request, String[] profile) {
+        return request.header(HttpHeaders.AUTHORIZATION, "Bearer " + profile[2]);
     }
 }

@@ -5,7 +5,7 @@ import com.crm.gym.exception.ConflictException;
 import com.crm.gym.model.Training;
 import com.crm.gym.model.UserRole;
 import com.crm.gym.service.TrainingService;
-import com.crm.gym.web.security.AuthenticationInterceptor;
+import com.crm.gym.web.security.AuthorizationInterceptor;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -84,6 +84,6 @@ class TrainingControllerTest {
 
     private static MockHttpServletRequestBuilder addTraining(String body, String username, UserRole role) {
         return post("/api/v1/trainings").contentType(MediaType.APPLICATION_JSON).content(body)
-                .requestAttr(AuthenticationInterceptor.AUTHENTICATED_USER, new AuthenticatedUser(username, role));
+                .requestAttr(AuthorizationInterceptor.AUTHENTICATED_USER, new AuthenticatedUser(username, role));
     }
 }

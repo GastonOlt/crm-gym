@@ -1,7 +1,8 @@
 package com.crm.gym.web.controller;
 
-import com.crm.gym.model.Trainer;
+import com.crm.gym.dto.Credentials;
 import com.crm.gym.model.UserRole;
+import com.crm.gym.security.JwtTokenService;
 import com.crm.gym.service.TrainerService;
 import com.crm.gym.service.TrainingService;
 import com.crm.gym.service.UserService;
@@ -17,7 +18,6 @@ import com.crm.gym.web.dto.response.TrainerProfileResponse;
 import com.crm.gym.web.dto.response.TrainerTrainingResponse;
 import com.crm.gym.web.mapper.TrainerMapper;
 import com.crm.gym.web.mapper.TrainingMapper;
-import com.crm.gym.web.security.PublicEndpoint;
 import com.crm.gym.web.security.RequiredRole;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -49,10 +49,10 @@ import java.util.List;
 @RequestMapping(ApiPaths.TRAINERS)
 @RequiredRole(UserRole.TRAINER)
 @Tag(name = "Trainers", description = "Trainer registration, profile and trainings")
-@SecurityRequirement(name = OpenApiConfig.BASIC_AUTH)
+@SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
 @ApiResponse(responseCode = "400", description = "Invalid request",
         content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-@ApiResponse(responseCode = "401", description = "Missing or invalid credentials",
+@ApiResponse(responseCode = "401", description = "Missing, invalid or expired token",
         content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
 @ApiResponse(responseCode = "403", description = "Not a trainer or not the owner of the profile",
         content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
@@ -65,27 +65,30 @@ public class TrainerController {
     private final UserService userService;
     private final TrainerMapper trainerMapper;
     private final TrainingMapper trainingMapper;
+    private final JwtTokenService jwtTokenService;
 
     public TrainerController(TrainerService trainerService, TrainingService trainingService, UserService userService,
-                             TrainerMapper trainerMapper, TrainingMapper trainingMapper) {
+                             TrainerMapper trainerMapper, TrainingMapper trainingMapper,
+                             JwtTokenService jwtTokenService) {
         this.trainerService = trainerService;
         this.trainingService = trainingService;
         this.userService = userService;
         this.trainerMapper = trainerMapper;
         this.trainingMapper = trainingMapper;
+        this.jwtTokenService = jwtTokenService;
     }
 
-    @PublicEndpoint
     @PostMapping
     @SecurityRequirements
     @Operation(summary = "Register a trainer",
-            description = "Creates an active trainer and returns the generated username and password")
+            description = "Creates an active trainer and returns the generated username and password with a JWT")
     @ApiResponse(responseCode = "201", description = "Trainer registered")
     public ResponseEntity<CredentialsResponse> register(@Valid @RequestBody TrainerRegistrationRequest request) {
-        Trainer trainer = trainerService.create(trainerMapper.toEntity(request));
+        Credentials credentials = trainerService.create(trainerMapper.toEntity(request));
         URI location = ServletUriComponentsBuilder.fromCurrentRequest().path("/{username}")
-                .buildAndExpand(trainer.getUser().getUsername()).toUri();
-        return ResponseEntity.created(location).body(trainerMapper.toCredentials(trainer));
+                .buildAndExpand(credentials.username()).toUri();
+        String token = jwtTokenService.issue(credentials.username(), UserRole.TRAINER);
+        return ResponseEntity.created(location).body(CredentialsResponse.of(credentials, token));
     }
 
     @GetMapping("/{username}")

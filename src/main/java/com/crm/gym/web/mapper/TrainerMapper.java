@@ -6,7 +6,6 @@ import com.crm.gym.model.TrainingType;
 import com.crm.gym.model.User;
 import com.crm.gym.web.dto.request.TrainerRegistrationRequest;
 import com.crm.gym.web.dto.request.UpdateTrainerRequest;
-import com.crm.gym.web.dto.response.CredentialsResponse;
 import com.crm.gym.web.dto.response.TraineeSummaryResponse;
 import com.crm.gym.web.dto.response.TrainerProfileResponse;
 import com.crm.gym.web.dto.response.TrainerSummaryResponse;
@@ -33,10 +32,6 @@ public class TrainerMapper {
         User user = new User(request.firstName(), request.lastName());
         user.setActive(request.isActive());
         return trainer(user, request.specializationId());
-    }
-
-    public CredentialsResponse toCredentials(Trainer trainer) {
-        return new CredentialsResponse(trainer.getUser().getUsername(), trainer.getUser().getPassword());
     }
 
     public TrainerProfileResponse toProfile(Trainer trainer) {

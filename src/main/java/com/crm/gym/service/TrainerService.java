@@ -1,10 +1,11 @@
 package com.crm.gym.service;
 
+import com.crm.gym.dto.Credentials;
 import com.crm.gym.model.Trainer;
 
 public interface TrainerService {
 
-    Trainer create(Trainer trainer);
+    Credentials create(Trainer trainer);
 
     Trainer getProfile(String username);
 

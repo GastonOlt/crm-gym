@@ -9,5 +9,6 @@ Cada rama representa una tarea del programa.
 | `task-hibernate`   | Hibernate      |
 | `task-rest`        | REST           | 
 | `task-spring-boot` | Spring Boot    | 
+| `task-spring-security` | Spring Security | 
 
 `main` refleja la última tarea entregada.

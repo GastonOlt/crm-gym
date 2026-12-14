@@ -2,6 +2,7 @@ package com.crm.gym.service.impl;
 
 import com.crm.gym.dao.TrainerDao;
 import com.crm.gym.dao.TrainingTypeDao;
+import com.crm.gym.dto.Credentials;
 import com.crm.gym.exception.EntityNotFoundException;
 import com.crm.gym.metrics.GymMetrics;
 import com.crm.gym.model.Trainer;
@@ -13,6 +14,7 @@ import com.crm.gym.service.credentials.UsernameGenerator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,6 +32,7 @@ public class TrainerServiceImpl implements TrainerService {
     private TrainingTypeDao trainingTypeDao;
     private UsernameGenerator usernameGenerator;
     private PasswordGenerator passwordGenerator;
+    private PasswordEncoder passwordEncoder;
     private GymMetrics gymMetrics;
 
     @Autowired
@@ -53,25 +56,31 @@ public class TrainerServiceImpl implements TrainerService {
     }
 
     @Autowired
+    public void setPasswordEncoder(PasswordEncoder passwordEncoder) {
+        this.passwordEncoder = passwordEncoder;
+    }
+
+    @Autowired
     public void setGymMetrics(GymMetrics gymMetrics) {
         this.gymMetrics = gymMetrics;
     }
 
     @Override
     @Transactional
-    public Trainer create(Trainer trainer) {
+    public Credentials create(Trainer trainer) {
         requirePresent(trainer, "trainer");
         User user = trainer.getUser();
         requireNames(user);
         requirePresent(trainer.getSpecialization(), "specialization");
         trainer.setSpecialization(findTrainingType(trainer.getSpecialization().getId()));
         user.setUsername(usernameGenerator.generate(user.getFirstName(), user.getLastName()));
-        user.setPassword(passwordGenerator.generate());
+        String rawPassword = passwordGenerator.generate();
+        user.setPassword(passwordEncoder.encode(rawPassword));
         user.setActive(true);
         Trainer created = trainerDao.save(trainer);
         gymMetrics.trainerRegistered();
         log.info("Trainer created: id={}, username={}", created.getId(), user.getUsername());
-        return created;
+        return new Credentials(user.getUsername(), rawPassword);
     }
 
     @Override

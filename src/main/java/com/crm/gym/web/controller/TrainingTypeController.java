@@ -21,7 +21,7 @@ import java.util.List;
 @RestController
 @RequestMapping(ApiPaths.TRAINING_TYPES)
 @Tag(name = "Training types", description = "Constant list of training types: read only")
-@SecurityRequirement(name = OpenApiConfig.BASIC_AUTH)
+@SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
 public class TrainingTypeController {
 
     private final TrainingTypeService trainingTypeService;
@@ -35,7 +35,7 @@ public class TrainingTypeController {
     @GetMapping
     @Operation(summary = "Get the training types")
     @ApiResponse(responseCode = "200", description = "All training types")
-    @ApiResponse(responseCode = "401", description = "Missing or invalid credentials",
+    @ApiResponse(responseCode = "401", description = "Missing, invalid or expired token",
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     public List<TrainingTypeResponse> getTrainingTypes() {
         return trainingTypeService.findAll().stream().map(trainingTypeMapper::toResponse).toList();

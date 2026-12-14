@@ -1,5 +1,6 @@
 package com.crm.gym.service;
 
+import com.crm.gym.dto.Credentials;
 import com.crm.gym.model.Trainee;
 import com.crm.gym.model.Trainer;
 
@@ -7,7 +8,7 @@ import java.util.List;
 
 public interface TraineeService {
 
-    Trainee create(Trainee trainee);
+    Credentials create(Trainee trainee);
 
     Trainee getProfile(String username);
 

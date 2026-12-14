@@ -1,11 +1,14 @@
 package com.crm.gym.web.controller;
 
+import com.crm.gym.dto.Credentials;
 import com.crm.gym.dto.TraineeTrainingCriteria;
 import com.crm.gym.exception.ConflictException;
 import com.crm.gym.exception.EntityNotFoundException;
 import com.crm.gym.model.Trainee;
 import com.crm.gym.model.Trainer;
 import com.crm.gym.model.Training;
+import com.crm.gym.model.UserRole;
+import com.crm.gym.security.JwtTokenService;
 import com.crm.gym.service.TraineeService;
 import com.crm.gym.service.TrainingService;
 import com.crm.gym.service.UserService;
@@ -60,29 +63,29 @@ class TraineeControllerTest {
     @Mock
     private UserService userService;
 
+    @Mock
+    private JwtTokenService jwtTokenService;
+
     private MockMvc mockMvc;
 
     @BeforeEach
     void setUp() {
         mockMvc = ControllerTestSupport.mockMvc(new TraineeController(traineeService, trainingService, userService,
-                TRAINEE_MAPPER, TRAINER_MAPPER, TRAINING_MAPPER));
+                TRAINEE_MAPPER, TRAINER_MAPPER, TRAINING_MAPPER, jwtTokenService));
     }
 
     @Test
-    void registerShouldReturnCreatedWithGeneratedCredentials() throws Exception {
-        when(traineeService.create(any())).thenAnswer(invocation -> {
-            Trainee trainee = invocation.getArgument(0);
-            trainee.getUser().setUsername(USERNAME);
-            trainee.getUser().setPassword("aB3dE5fG7h");
-            return trainee;
-        });
+    void registerShouldReturnCreatedWithGeneratedCredentialsAndToken() throws Exception {
+        when(traineeService.create(any())).thenReturn(new Credentials(USERNAME, "aB3dE5fG7h"));
+        when(jwtTokenService.issue(USERNAME, UserRole.TRAINEE)).thenReturn("signed.jwt.token");
 
         mockMvc.perform(post("/api/v1/trainees").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"firstName\":\"John\",\"lastName\":\"Smith\",\"dateOfBirth\":\"1998-03-21\"}"))
                 .andExpect(status().isCreated())
                 .andExpect(header().string("Location", "http://localhost" + PROFILE_URL))
                 .andExpect(jsonPath("$.username").value(USERNAME))
-                .andExpect(jsonPath("$.password").value("aB3dE5fG7h"));
+                .andExpect(jsonPath("$.password").value("aB3dE5fG7h"))
+                .andExpect(jsonPath("$.token").value("signed.jwt.token"));
     }
 
     @Test

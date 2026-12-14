@@ -2,6 +2,7 @@ package com.crm.gym.service.impl;
 
 import com.crm.gym.dao.TraineeDao;
 import com.crm.gym.dao.TrainerDao;
+import com.crm.gym.dto.Credentials;
 import com.crm.gym.exception.EntityNotFoundException;
 import com.crm.gym.model.Trainee;
 import com.crm.gym.model.Trainer;
@@ -13,6 +14,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -53,6 +56,8 @@ class TraineeServiceImplTest {
     @Mock
     private GymMetrics gymMetrics;
 
+    private final PasswordEncoder passwordEncoder = new BCryptPasswordEncoder(4);
+
     private TraineeServiceImpl traineeService;
 
     @BeforeEach
@@ -62,6 +67,7 @@ class TraineeServiceImplTest {
         traineeService.setTrainerDao(trainerDao);
         traineeService.setUsernameGenerator(usernameGenerator);
         traineeService.setPasswordGenerator(passwordGenerator);
+        traineeService.setPasswordEncoder(passwordEncoder);
         traineeService.setGymMetrics(gymMetrics);
     }
 
@@ -72,11 +78,13 @@ class TraineeServiceImplTest {
         when(passwordGenerator.generate()).thenReturn("aB3dE5fG7h");
         when(traineeDao.save(trainee)).thenReturn(trainee);
 
-        Trainee created = traineeService.create(trainee);
+        Credentials credentials = traineeService.create(trainee);
 
-        assertEquals("John.Smith1", created.getUser().getUsername());
-        assertEquals("aB3dE5fG7h", created.getUser().getPassword());
-        assertTrue(created.getUser().isActive());
+        assertEquals("John.Smith1", credentials.username());
+        assertEquals("aB3dE5fG7h", credentials.password());
+        assertEquals(credentials.username(), trainee.getUser().getUsername());
+        assertTrue(passwordEncoder.matches("aB3dE5fG7h", trainee.getUser().getPassword()));
+        assertTrue(trainee.getUser().isActive());
 
         verify(gymMetrics).traineeRegistered();
     }

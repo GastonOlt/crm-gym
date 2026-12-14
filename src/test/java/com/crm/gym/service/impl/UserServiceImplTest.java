@@ -1,19 +1,18 @@
 package com.crm.gym.service.impl;
 
 import com.crm.gym.dao.UserDao;
-import com.crm.gym.dto.AuthenticatedUser;
 import com.crm.gym.dto.Credentials;
 import com.crm.gym.exception.AuthenticationException;
 import com.crm.gym.exception.ConflictException;
 import com.crm.gym.exception.EntityNotFoundException;
 import com.crm.gym.model.User;
-import com.crm.gym.model.UserRole;
-import com.crm.gym.service.AuthenticationService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.util.Optional;
 
@@ -22,6 +21,7 @@ import static com.crm.gym.support.TestEntities.credentials;
 import static com.crm.gym.support.TestEntities.user;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -36,8 +36,7 @@ class UserServiceImplTest {
     @Mock
     private UserDao userDao;
 
-    @Mock
-    private AuthenticationService authenticationService;
+    private final PasswordEncoder passwordEncoder = new BCryptPasswordEncoder(4);
 
     private UserServiceImpl userService;
 
@@ -45,40 +44,53 @@ class UserServiceImplTest {
     void setUp() {
         userService = new UserServiceImpl();
         userService.setUserDao(userDao);
-        userService.setAuthenticationService(authenticationService);
+        userService.setPasswordEncoder(passwordEncoder);
     }
 
     @Test
-    void changePasswordShouldReplaceStoredPassword() {
-        givenAuthenticated();
-        User user = givenUser(true);
+    void changePasswordShouldStoreHashOfNewPassword() {
+        User user = givenUserWithHashedPassword();
 
         userService.changePassword(CREDENTIALS, "N3wPassword");
 
-        assertEquals("N3wPassword", user.getPassword());
+        assertNotEquals("N3wPassword", user.getPassword());
+        assertTrue(passwordEncoder.matches("N3wPassword", user.getPassword()));
     }
 
     @Test
     void changePasswordShouldFailWhenOldPasswordIsWrong() {
-        when(authenticationService.authenticate(CREDENTIALS)).thenThrow(new AuthenticationException());
+        User user = givenUserWithHashedPassword();
+        String storedHash = user.getPassword();
+
+        assertThrows(AuthenticationException.class,
+                () -> userService.changePassword(new Credentials(USERNAME, "wrong"), "N3wPassword"));
+        assertEquals(storedHash, user.getPassword());
+    }
+
+    @Test
+    void changePasswordShouldFailWhenUserDoesNotExist() {
+        when(userDao.findByUsername(USERNAME)).thenReturn(Optional.empty());
 
         assertThrows(AuthenticationException.class, () -> userService.changePassword(CREDENTIALS, "N3wPassword"));
-        verifyNoInteractions(userDao);
     }
 
     @Test
     void changePasswordShouldRejectBlankNewPassword() {
-        givenAuthenticated();
+        givenUserWithHashedPassword();
 
         assertThrows(IllegalArgumentException.class, () -> userService.changePassword(CREDENTIALS, " "));
-        verifyNoInteractions(userDao);
     }
 
     @Test
     void changePasswordShouldRejectNewPasswordEqualToOldOne() {
-        givenAuthenticated();
+        givenUserWithHashedPassword();
 
         assertThrows(IllegalArgumentException.class, () -> userService.changePassword(CREDENTIALS, PASSWORD));
+    }
+
+    @Test
+    void changePasswordShouldRejectMissingCredentials() {
+        assertThrows(IllegalArgumentException.class, () -> userService.changePassword(null, "N3wPassword"));
         verifyNoInteractions(userDao);
     }
 
@@ -115,9 +127,10 @@ class UserServiceImplTest {
         assertThrows(EntityNotFoundException.class, () -> userService.changeActiveStatus(USERNAME, false));
     }
 
-    private void givenAuthenticated() {
-        when(authenticationService.authenticate(CREDENTIALS)).thenReturn(new AuthenticatedUser(USERNAME,
-                UserRole.TRAINEE));
+    private User givenUserWithHashedPassword() {
+        User user = givenUser(true);
+        user.setPassword(passwordEncoder.encode(PASSWORD));
+        return user;
     }
 
     private User givenUser(boolean active) {

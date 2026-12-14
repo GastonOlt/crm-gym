@@ -1,42 +1,46 @@
 package com.crm.gym.service.impl;
 
-import com.crm.gym.dao.TraineeDao;
-import com.crm.gym.dao.TrainerDao;
-import com.crm.gym.dao.UserDao;
-import com.crm.gym.dto.AuthenticatedUser;
 import com.crm.gym.dto.Credentials;
 import com.crm.gym.exception.AuthenticationException;
-import com.crm.gym.model.UserRole;
+import com.crm.gym.exception.UserBlockedException;
 import com.crm.gym.metrics.GymMetrics;
+import com.crm.gym.model.UserRole;
+import com.crm.gym.security.JwtTokenService;
+import com.crm.gym.security.LoginAttemptService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-
-import java.util.Optional;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.AuthorityUtils;
 
 import static com.crm.gym.support.TestEntities.credentials;
-import static com.crm.gym.support.TestEntities.user;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class AuthenticationServiceImplTest {
 
     private static final String USERNAME = "John.Smith";
+    private static final Credentials CREDENTIALS = credentials(USERNAME);
+    private static final String TOKEN = "signed.jwt.token";
 
     @Mock
-    private UserDao userDao;
+    private AuthenticationManager authenticationManager;
 
     @Mock
-    private TraineeDao traineeDao;
+    private LoginAttemptService loginAttemptService;
 
     @Mock
-    private TrainerDao trainerDao;
+    private JwtTokenService jwtTokenService;
 
     @Mock
     private GymMetrics gymMetrics;
@@ -46,67 +50,55 @@ class AuthenticationServiceImplTest {
     @BeforeEach
     void setUp() {
         authenticationService = new AuthenticationServiceImpl();
-        authenticationService.setUserDao(userDao);
-        authenticationService.setTraineeDao(traineeDao);
-        authenticationService.setTrainerDao(trainerDao);
+        authenticationService.setAuthenticationManager(authenticationManager);
+        authenticationService.setLoginAttemptService(loginAttemptService);
+        authenticationService.setJwtTokenService(jwtTokenService);
         authenticationService.setGymMetrics(gymMetrics);
     }
 
     @Test
-    void authenticateShouldResolveTraineeRole() {
-        givenUser();
-        when(traineeDao.existsByUsername(USERNAME)).thenReturn(true);
+    void loginShouldReturnTokenWithTheRoleOfTheUserWhenCredentialsAreValid() {
+        givenAuthenticatedAs("ROLE_TRAINER");
+        when(jwtTokenService.issue(USERNAME, UserRole.TRAINER)).thenReturn(TOKEN);
 
-        AuthenticatedUser authenticated = authenticationService.authenticate(credentials(USERNAME));
+        assertEquals(TOKEN, authenticationService.login(CREDENTIALS));
 
-        assertEquals(new AuthenticatedUser(USERNAME, UserRole.TRAINEE), authenticated);
-
+        verify(loginAttemptService).loginSucceeded(USERNAME);
         verify(gymMetrics).authenticationSucceeded();
-        verifyNoInteractions(trainerDao);
     }
 
     @Test
-    void authenticateShouldResolveTrainerRole() {
-        givenUser();
-        when(traineeDao.existsByUsername(USERNAME)).thenReturn(false);
-        when(trainerDao.existsByUsername(USERNAME)).thenReturn(true);
+    void loginShouldRegisterFailedAttemptWhenCredentialsAreInvalid() {
+        when(authenticationManager.authenticate(any())).thenThrow(new BadCredentialsException("Bad credentials"));
 
-        assertEquals(UserRole.TRAINER, authenticationService.authenticate(credentials(USERNAME)).role());
+        AuthenticationException exception =
+                assertThrows(AuthenticationException.class, () -> authenticationService.login(CREDENTIALS));
+
+        assertEquals("Invalid username or password", exception.getMessage());
+        verify(loginAttemptService).loginFailed(USERNAME);
+        verify(gymMetrics).authenticationFailed();
+        verifyNoInteractions(jwtTokenService);
     }
 
     @Test
-    void authenticateShouldFailWhenPasswordDoesNotMatch() {
-        givenUser();
-        Credentials wrongPassword = new Credentials(USERNAME, "wrong");
+    void loginShouldRejectBlockedUserWithoutCheckingTheCredentials() {
+        when(loginAttemptService.isBlocked(USERNAME)).thenReturn(true);
 
-        assertThrows(AuthenticationException.class, () -> authenticationService.authenticate(wrongPassword));
-        verifyNoInteractions(traineeDao, trainerDao);
+        assertThrows(UserBlockedException.class, () -> authenticationService.login(CREDENTIALS));
+
+        verifyNoInteractions(authenticationManager, jwtTokenService);
+        verify(loginAttemptService, never()).loginFailed(USERNAME);
         verify(gymMetrics).authenticationFailed();
     }
 
     @Test
-    void authenticateShouldFailWhenUserDoesNotExist() {
-        when(userDao.findByUsername(USERNAME)).thenReturn(Optional.empty());
-        Credentials credentials = credentials(USERNAME);
-
-        assertThrows(AuthenticationException.class, () -> authenticationService.authenticate(credentials));
+    void loginShouldRejectMissingCredentials() {
+        assertThrows(IllegalArgumentException.class, () -> authenticationService.login(null));
+        verifyNoInteractions(authenticationManager);
     }
 
-    @Test
-    void authenticateShouldFailWhenUserHasNoProfile() {
-        givenUser();
-        Credentials credentials = credentials(USERNAME);
-
-        assertThrows(AuthenticationException.class, () -> authenticationService.authenticate(credentials));
-    }
-
-    @Test
-    void authenticateShouldRejectMissingCredentials() {
-        assertThrows(IllegalArgumentException.class, () -> authenticationService.authenticate(null));
-        verifyNoInteractions(userDao);
-    }
-
-    private void givenUser() {
-        when(userDao.findByUsername(USERNAME)).thenReturn(Optional.of(user(USERNAME)));
+    private void givenAuthenticatedAs(String authority) {
+        when(authenticationManager.authenticate(any())).thenReturn(UsernamePasswordAuthenticationToken
+                .authenticated(USERNAME, null, AuthorityUtils.createAuthorityList(authority)));
     }
 }

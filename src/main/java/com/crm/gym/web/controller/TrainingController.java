@@ -8,7 +8,7 @@ import com.crm.gym.web.config.OpenApiConfig;
 import com.crm.gym.web.dto.request.AddTrainingRequest;
 import com.crm.gym.web.dto.response.ErrorResponse;
 import com.crm.gym.web.mapper.TrainingMapper;
-import com.crm.gym.web.security.AuthenticationInterceptor;
+import com.crm.gym.web.security.AuthorizationInterceptor;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -28,7 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping(ApiPaths.TRAININGS)
 @Tag(name = "Trainings", description = "Trainings can only be created: there is no update or delete")
-@SecurityRequirement(name = OpenApiConfig.BASIC_AUTH)
+@SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
 public class TrainingController {
 
     private final TrainingService trainingService;
@@ -47,7 +47,7 @@ public class TrainingController {
     @ApiResponse(responseCode = "201", description = "Training created")
     @ApiResponse(responseCode = "400", description = "Invalid request",
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-    @ApiResponse(responseCode = "401", description = "Missing or invalid credentials",
+    @ApiResponse(responseCode = "401", description = "Missing, invalid or expired token",
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "403", description = "The user is neither the trainee nor the trainer",
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
@@ -56,7 +56,7 @@ public class TrainingController {
     @ApiResponse(responseCode = "409", description = "Trainee or trainer is not active",
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     public void addTraining(@Valid @RequestBody AddTrainingRequest request,
-                            @Parameter(hidden = true) @RequestAttribute(AuthenticationInterceptor.AUTHENTICATED_USER)
+                            @Parameter(hidden = true) @RequestAttribute(AuthorizationInterceptor.AUTHENTICATED_USER)
                             AuthenticatedUser user) {
         requireParticipant(user, request);
         trainingService.create(request.traineeUsername(), request.trainerUsername(),

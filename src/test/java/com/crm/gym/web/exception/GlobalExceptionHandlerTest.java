@@ -1,5 +1,6 @@
 package com.crm.gym.web.exception;
 
+import com.crm.gym.exception.UserBlockedException;
 import com.crm.gym.web.dto.response.ErrorResponse;
 import com.crm.gym.web.logging.TransactionIdFilter;
 import org.junit.jupiter.api.AfterEach;
@@ -9,6 +10,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.security.oauth2.server.resource.InvalidBearerTokenException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.servlet.NoHandlerFoundException;
 
@@ -45,6 +47,23 @@ class GlobalExceptionHandlerTest {
 
         assertEquals(HttpStatus.METHOD_NOT_ALLOWED, response.getStatusCode());
         assertEquals("Method DELETE is not supported for this resource", response.getBody().message());
+    }
+
+    @Test
+    void securityAuthenticationErrorShouldReturnUnauthorizedWithoutTokenDetails() {
+        ResponseEntity<ErrorResponse> response = handler.handleAuthentication(
+                new InvalidBearerTokenException("Jwt expired at 2026-12-14T10:00:00Z"), request);
+
+        assertEquals(HttpStatus.UNAUTHORIZED, response.getStatusCode());
+        assertEquals("Bearer realm=\"gym-crm\"", response.getHeaders().getFirst(HttpHeaders.WWW_AUTHENTICATE));
+        assertEquals("Missing, invalid or expired token", response.getBody().message());
+    }
+
+    @Test
+    void blockedUserShouldReturnLocked() {
+        ResponseEntity<ErrorResponse> response = handler.handleUserBlocked(new UserBlockedException(), request);
+
+        assertEquals(HttpStatus.LOCKED, response.getStatusCode());
     }
 
     @Test

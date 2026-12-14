@@ -2,6 +2,7 @@ package com.crm.gym.service.impl;
 
 import com.crm.gym.dao.TrainerDao;
 import com.crm.gym.dao.TrainingTypeDao;
+import com.crm.gym.dto.Credentials;
 import com.crm.gym.exception.EntityNotFoundException;
 import com.crm.gym.model.Trainer;
 import com.crm.gym.model.TrainingType;
@@ -13,6 +14,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.util.Optional;
 
@@ -50,6 +53,8 @@ class TrainerServiceImplTest {
     @Mock
     private GymMetrics gymMetrics;
 
+    private final PasswordEncoder passwordEncoder = new BCryptPasswordEncoder(4);
+
     private TrainerServiceImpl trainerService;
 
     @BeforeEach
@@ -59,6 +64,7 @@ class TrainerServiceImplTest {
         trainerService.setTrainingTypeDao(trainingTypeDao);
         trainerService.setUsernameGenerator(usernameGenerator);
         trainerService.setPasswordGenerator(passwordGenerator);
+        trainerService.setPasswordEncoder(passwordEncoder);
         trainerService.setGymMetrics(gymMetrics);
     }
 
@@ -70,12 +76,14 @@ class TrainerServiceImplTest {
         when(passwordGenerator.generate()).thenReturn("aB3dE5fG7h");
         when(trainerDao.save(trainer)).thenReturn(trainer);
 
-        Trainer created = trainerService.create(trainer);
+        Credentials credentials = trainerService.create(trainer);
 
-        assertSame(YOGA_TYPE, created.getSpecialization());
-        assertEquals(USERNAME, created.getUser().getUsername());
-        assertEquals("aB3dE5fG7h", created.getUser().getPassword());
-        assertTrue(created.getUser().isActive());
+        assertSame(YOGA_TYPE, trainer.getSpecialization());
+        assertEquals(USERNAME, credentials.username());
+        assertEquals("aB3dE5fG7h", credentials.password());
+        assertEquals(credentials.username(), trainer.getUser().getUsername());
+        assertTrue(passwordEncoder.matches("aB3dE5fG7h", trainer.getUser().getPassword()));
+        assertTrue(trainer.getUser().isActive());
 
         verify(gymMetrics).trainerRegistered();
     }

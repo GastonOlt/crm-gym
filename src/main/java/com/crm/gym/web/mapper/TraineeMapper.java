@@ -4,7 +4,6 @@ import com.crm.gym.model.Trainee;
 import com.crm.gym.model.User;
 import com.crm.gym.web.dto.request.TraineeRegistrationRequest;
 import com.crm.gym.web.dto.request.UpdateTraineeRequest;
-import com.crm.gym.web.dto.response.CredentialsResponse;
 import com.crm.gym.web.dto.response.TraineeProfileResponse;
 import org.springframework.stereotype.Component;
 
@@ -27,10 +26,6 @@ public class TraineeMapper {
         User user = new User(request.firstName(), request.lastName());
         user.setActive(request.isActive());
         return trainee(user, request.dateOfBirth(), request.address());
-    }
-
-    public CredentialsResponse toCredentials(Trainee trainee) {
-        return new CredentialsResponse(trainee.getUser().getUsername(), trainee.getUser().getPassword());
     }
 
     public TraineeProfileResponse toProfile(Trainee trainee) {

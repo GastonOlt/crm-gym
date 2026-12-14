@@ -2,6 +2,7 @@ package com.crm.gym.service.impl;
 
 import com.crm.gym.dao.TraineeDao;
 import com.crm.gym.dao.TrainerDao;
+import com.crm.gym.dto.Credentials;
 import com.crm.gym.exception.EntityNotFoundException;
 import com.crm.gym.metrics.GymMetrics;
 import com.crm.gym.model.Trainee;
@@ -13,6 +14,7 @@ import com.crm.gym.service.credentials.UsernameGenerator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -32,6 +34,7 @@ public class TraineeServiceImpl implements TraineeService {
     private TrainerDao trainerDao;
     private UsernameGenerator usernameGenerator;
     private PasswordGenerator passwordGenerator;
+    private PasswordEncoder passwordEncoder;
     private GymMetrics gymMetrics;
 
     @Autowired
@@ -55,23 +58,29 @@ public class TraineeServiceImpl implements TraineeService {
     }
 
     @Autowired
+    public void setPasswordEncoder(PasswordEncoder passwordEncoder) {
+        this.passwordEncoder = passwordEncoder;
+    }
+
+    @Autowired
     public void setGymMetrics(GymMetrics gymMetrics) {
         this.gymMetrics = gymMetrics;
     }
 
     @Override
     @Transactional
-    public Trainee create(Trainee trainee) {
+    public Credentials create(Trainee trainee) {
         requirePresent(trainee, "trainee");
         User user = trainee.getUser();
         requireNames(user);
         user.setUsername(usernameGenerator.generate(user.getFirstName(), user.getLastName()));
-        user.setPassword(passwordGenerator.generate());
+        String rawPassword = passwordGenerator.generate();
+        user.setPassword(passwordEncoder.encode(rawPassword));
         user.setActive(true);
         Trainee created = traineeDao.save(trainee);
         gymMetrics.traineeRegistered();
         log.info("Trainee created: id={}, username={}", created.getId(), user.getUsername());
-        return created;
+        return new Credentials(user.getUsername(), rawPassword);
     }
 
     @Override

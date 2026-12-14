@@ -16,6 +16,14 @@ class SensitiveDataMaskerTest {
     }
 
     @Test
+    void maskShouldHideTokens() {
+        String payload = "{\"username\":\"John\",\"password\":\"d\",\"token\":\"eyJhbGciOiJIUzI1NiJ9.e30.sig\"}";
+
+        assertEquals("{\"username\":\"John\",\"password\":\"***\",\"token\":\"***\"}",
+                SensitiveDataMasker.mask(payload));
+    }
+
+    @Test
     void maskShouldKeepPayloadWithoutPasswords() {
         String payload = "{\"firstName\":\"John\",\"isActive\":true}";
 

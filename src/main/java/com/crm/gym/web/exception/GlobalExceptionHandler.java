@@ -4,6 +4,7 @@ import com.crm.gym.exception.AccessDeniedException;
 import com.crm.gym.exception.AuthenticationException;
 import com.crm.gym.exception.ConflictException;
 import com.crm.gym.exception.EntityNotFoundException;
+import com.crm.gym.exception.UserBlockedException;
 import com.crm.gym.web.dto.response.ErrorResponse;
 import com.crm.gym.web.logging.TransactionIdFilter;
 import jakarta.servlet.http.HttpServletRequest;
@@ -31,7 +32,8 @@ import java.util.List;
 public class GlobalExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
-    private static final String BASIC_CHALLENGE = "Basic realm=\"gym-crm\"";
+    private static final String BEARER_CHALLENGE = "Bearer realm=\"gym-crm\"";
+    private static final String INVALID_TOKEN_MESSAGE = "Missing, invalid or expired token";
 
     @ExceptionHandler(BindException.class)
     public ResponseEntity<ErrorResponse> handleBindingErrors(BindException exception, HttpServletRequest request) {
@@ -52,14 +54,19 @@ public class GlobalExceptionHandler {
         return respond(HttpStatus.BAD_REQUEST, exception.getMessage(), null, request);
     }
 
-    @ExceptionHandler(AuthenticationException.class)
-    public ResponseEntity<ErrorResponse> handleAuthentication(AuthenticationException exception,
-                                                              HttpServletRequest request) {
-        ResponseEntity<ErrorResponse> response = respond(HttpStatus.UNAUTHORIZED, exception.getMessage(), null,
-                request);
+    @ExceptionHandler({AuthenticationException.class, org.springframework.security.core.AuthenticationException.class})
+    public ResponseEntity<ErrorResponse> handleAuthentication(Exception exception, HttpServletRequest request) {
+        String message = exception instanceof AuthenticationException ? exception.getMessage() : INVALID_TOKEN_MESSAGE;
+        ResponseEntity<ErrorResponse> response = respond(HttpStatus.UNAUTHORIZED, message, null, request);
         return ResponseEntity.status(response.getStatusCode())
-                .header(HttpHeaders.WWW_AUTHENTICATE, BASIC_CHALLENGE)
+                .header(HttpHeaders.WWW_AUTHENTICATE, BEARER_CHALLENGE)
                 .body(response.getBody());
+    }
+
+    @ExceptionHandler(UserBlockedException.class)
+    public ResponseEntity<ErrorResponse> handleUserBlocked(UserBlockedException exception,
+                                                           HttpServletRequest request) {
+        return respond(HttpStatus.LOCKED, exception.getMessage(), null, request);
     }
 
     @ExceptionHandler(AccessDeniedException.class)

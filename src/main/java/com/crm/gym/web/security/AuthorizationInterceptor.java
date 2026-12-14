@@ -2,11 +2,14 @@ package com.crm.gym.web.security;
 
 import com.crm.gym.dto.AuthenticatedUser;
 import com.crm.gym.exception.AccessDeniedException;
-import com.crm.gym.service.AuthenticationService;
+import com.crm.gym.security.RoleAuthorities;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
@@ -15,32 +18,29 @@ import org.springframework.web.servlet.HandlerMapping;
 import java.util.Map;
 
 @Component
-public class AuthenticationInterceptor implements HandlerInterceptor {
+public class AuthorizationInterceptor implements HandlerInterceptor {
 
     public static final String AUTHENTICATED_USER = "com.crm.gym.authenticatedUser";
 
-    private static final Logger log = LoggerFactory.getLogger(AuthenticationInterceptor.class);
+    private static final Logger log = LoggerFactory.getLogger(AuthorizationInterceptor.class);
     private static final String USERNAME_VARIABLE = "username";
-
-    private final AuthenticationService authenticationService;
-    private final BasicAuthCredentialsExtractor credentialsExtractor;
-
-    public AuthenticationInterceptor(AuthenticationService authenticationService,
-                                     BasicAuthCredentialsExtractor credentialsExtractor) {
-        this.authenticationService = authenticationService;
-        this.credentialsExtractor = credentialsExtractor;
-    }
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
-        if (!(handler instanceof HandlerMethod handlerMethod) || handlerMethod.hasMethodAnnotation(PublicEndpoint.class)) {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (!(handler instanceof HandlerMethod handlerMethod) || !isAuthenticated(authentication)) {
             return true;
         }
-        AuthenticatedUser user = authenticationService.authenticate(credentialsExtractor.extract(request));
+        AuthenticatedUser user = new AuthenticatedUser(authentication.getName(), RoleAuthorities.roleOf(authentication));
         authorize(user, handlerMethod, request);
         request.setAttribute(AUTHENTICATED_USER, user);
         log.debug("Request authorized: username={}, role={}", user.username(), user.role());
         return true;
+    }
+
+    private static boolean isAuthenticated(Authentication authentication) {
+        return authentication != null && authentication.isAuthenticated()
+                && !(authentication instanceof AnonymousAuthenticationToken);
     }
 
     private static void authorize(AuthenticatedUser user, HandlerMethod handlerMethod, HttpServletRequest request) {
