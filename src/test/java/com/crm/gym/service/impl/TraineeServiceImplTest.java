@@ -6,31 +6,42 @@ import com.crm.gym.dto.Credentials;
 import com.crm.gym.exception.EntityNotFoundException;
 import com.crm.gym.model.Trainee;
 import com.crm.gym.model.Trainer;
+import com.crm.gym.model.Training;
 import com.crm.gym.service.credentials.PasswordGenerator;
 import com.crm.gym.service.credentials.UsernameGenerator;
 import com.crm.gym.metrics.GymMetrics;
+import com.crm.gym.workload.ActionType;
+import com.crm.gym.workload.TrainerWorkloadEvent;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
 import static com.crm.gym.support.TestEntities.PASSWORD;
+import static com.crm.gym.support.TestEntities.YOGA;
 import static com.crm.gym.support.TestEntities.trainee;
 import static com.crm.gym.support.TestEntities.trainer;
+import static com.crm.gym.support.TestEntities.training;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -40,6 +51,9 @@ import static org.mockito.Mockito.when;
 class TraineeServiceImplTest {
 
     private static final String USERNAME = "John.Smith";
+    private static final String TRAINER = "Maria.Lopez";
+    private static final LocalDate TODAY = LocalDate.of(2026, 12, 20);
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-20T10:00:00Z"), ZoneOffset.UTC);
 
     @Mock
     private TraineeDao traineeDao;
@@ -56,6 +70,9 @@ class TraineeServiceImplTest {
     @Mock
     private GymMetrics gymMetrics;
 
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
+
     private final PasswordEncoder passwordEncoder = new BCryptPasswordEncoder(4);
 
     private TraineeServiceImpl traineeService;
@@ -69,6 +86,8 @@ class TraineeServiceImplTest {
         traineeService.setPasswordGenerator(passwordGenerator);
         traineeService.setPasswordEncoder(passwordEncoder);
         traineeService.setGymMetrics(gymMetrics);
+        traineeService.setEventPublisher(eventPublisher);
+        traineeService.setClock(CLOCK);
     }
 
     @Test
@@ -167,6 +186,23 @@ class TraineeServiceImplTest {
         traineeService.delete(USERNAME);
 
         verify(traineeDao).delete(trainee);
+        verifyNoInteractions(eventPublisher);
+    }
+
+    @Test
+    void deleteShouldCancelTheUpcomingTrainingsInTheTrainerWorkload() {
+        Trainee trainee = trainee(USERNAME);
+        trainee.getTrainings().addAll(List.of(trainingOn(TODAY.minusDays(1)), trainingOn(TODAY),
+                trainingOn(TODAY.plusMonths(1))));
+        when(traineeDao.findByUsername(USERNAME)).thenReturn(Optional.of(trainee));
+
+        traineeService.delete(USERNAME);
+
+        InOrder order = inOrder(traineeDao, eventPublisher);
+        order.verify(traineeDao).delete(trainee);
+        order.verify(eventPublisher).publishEvent(cancelled(TODAY));
+        order.verify(eventPublisher).publishEvent(cancelled(TODAY.plusMonths(1)));
+        order.verifyNoMoreInteractions();
     }
 
     @Test
@@ -175,6 +211,7 @@ class TraineeServiceImplTest {
 
         assertThrows(EntityNotFoundException.class, () -> traineeService.delete(USERNAME));
         verify(traineeDao, never()).delete(any());
+        verifyNoInteractions(eventPublisher);
     }
 
     @Test
@@ -229,5 +266,15 @@ class TraineeServiceImplTest {
         Trainee trainee = trainee(USERNAME);
         when(traineeDao.findWithTrainersByUsername(USERNAME)).thenReturn(Optional.of(trainee));
         return trainee;
+    }
+
+    private static Training trainingOn(LocalDate date) {
+        Training training = training(YOGA, date);
+        training.setTrainer(trainer(TRAINER));
+        return training;
+    }
+
+    private static TrainerWorkloadEvent cancelled(LocalDate date) {
+        return new TrainerWorkloadEvent(TRAINER, "John", "Smith", true, date, 60, ActionType.DELETE);
     }
 }

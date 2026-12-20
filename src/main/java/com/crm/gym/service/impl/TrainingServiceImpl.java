@@ -13,9 +13,12 @@ import com.crm.gym.model.Trainer;
 import com.crm.gym.model.Training;
 import com.crm.gym.model.User;
 import com.crm.gym.service.TrainingService;
+import com.crm.gym.workload.ActionType;
+import com.crm.gym.workload.TrainerWorkloadEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -34,6 +37,7 @@ public class TrainingServiceImpl implements TrainingService {
     private TraineeDao traineeDao;
     private TrainerDao trainerDao;
     private GymMetrics gymMetrics;
+    private ApplicationEventPublisher eventPublisher;
 
     @Autowired
     public void setTrainingDao(TrainingDao trainingDao) {
@@ -55,6 +59,11 @@ public class TrainingServiceImpl implements TrainingService {
         this.gymMetrics = gymMetrics;
     }
 
+    @Autowired
+    public void setEventPublisher(ApplicationEventPublisher eventPublisher) {
+        this.eventPublisher = eventPublisher;
+    }
+
     @Override
     @Transactional
     public Training create(String traineeUsername, String trainerUsername, Training training) {
@@ -73,6 +82,7 @@ public class TrainingServiceImpl implements TrainingService {
         trainee.getTrainers().add(trainer);
         Training created = trainingDao.save(training);
         gymMetrics.trainingCreated();
+        eventPublisher.publishEvent(TrainerWorkloadEvent.of(created, ActionType.ADD));
         log.info("Training created: id={}, name={}, trainee={}, trainer={}", created.getId(),
                 created.getTrainingName(), traineeUsername, trainerUsername);
         return created;

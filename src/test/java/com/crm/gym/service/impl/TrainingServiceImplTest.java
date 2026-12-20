@@ -12,11 +12,14 @@ import com.crm.gym.model.Trainer;
 import com.crm.gym.model.Training;
 import com.crm.gym.model.TrainingType;
 import com.crm.gym.metrics.GymMetrics;
+import com.crm.gym.workload.ActionType;
+import com.crm.gym.workload.TrainerWorkloadEvent;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -57,6 +60,9 @@ class TrainingServiceImplTest {
     @Mock
     private GymMetrics gymMetrics;
 
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
+
     private TrainingServiceImpl trainingService;
 
     @BeforeEach
@@ -66,6 +72,7 @@ class TrainingServiceImplTest {
         trainingService.setTraineeDao(traineeDao);
         trainingService.setTrainerDao(trainerDao);
         trainingService.setGymMetrics(gymMetrics);
+        trainingService.setEventPublisher(eventPublisher);
     }
 
     @Test
@@ -83,6 +90,19 @@ class TrainingServiceImplTest {
         assertTrue(trainee.getTrainers().contains(trainer));
 
         verify(gymMetrics).trainingCreated();
+    }
+
+    @Test
+    void createShouldNotifyTheTrainerWorkload() {
+        givenTrainee();
+        givenTrainer();
+        Training training = newTraining();
+        when(trainingDao.save(training)).thenReturn(training);
+
+        trainingService.create(TRAINEE, TRAINER, training);
+
+        verify(eventPublisher).publishEvent(new TrainerWorkloadEvent(TRAINER, "John", "Smith", true, DATE, 60,
+                ActionType.ADD));
     }
 
     @Test
@@ -122,6 +142,7 @@ class TrainingServiceImplTest {
 
         assertThrows(ConflictException.class, () -> trainingService.create(TRAINEE, TRAINER, training));
         verify(trainingDao, never()).save(any());
+        verifyNoInteractions(eventPublisher);
     }
 
     @Test

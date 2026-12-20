@@ -10,5 +10,6 @@ Cada rama representa una tarea del programa.
 | `task-rest`        | REST           | 
 | `task-spring-boot` | Spring Boot    | 
 | `task-spring-security` | Spring Security | 
+| `task-microservices` | Microservices | 
 
 `main` refleja la última tarea entregada.

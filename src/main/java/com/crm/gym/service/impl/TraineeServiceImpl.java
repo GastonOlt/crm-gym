@@ -11,13 +11,18 @@ import com.crm.gym.model.User;
 import com.crm.gym.service.TraineeService;
 import com.crm.gym.service.credentials.PasswordGenerator;
 import com.crm.gym.service.credentials.UsernameGenerator;
+import com.crm.gym.workload.ActionType;
+import com.crm.gym.workload.TrainerWorkloadEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
+import java.time.LocalDate;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -36,6 +41,8 @@ public class TraineeServiceImpl implements TraineeService {
     private PasswordGenerator passwordGenerator;
     private PasswordEncoder passwordEncoder;
     private GymMetrics gymMetrics;
+    private ApplicationEventPublisher eventPublisher;
+    private Clock clock;
 
     @Autowired
     public void setTraineeDao(TraineeDao traineeDao) {
@@ -65,6 +72,16 @@ public class TraineeServiceImpl implements TraineeService {
     @Autowired
     public void setGymMetrics(GymMetrics gymMetrics) {
         this.gymMetrics = gymMetrics;
+    }
+
+    @Autowired
+    public void setEventPublisher(ApplicationEventPublisher eventPublisher) {
+        this.eventPublisher = eventPublisher;
+    }
+
+    @Autowired
+    public void setClock(Clock clock) {
+        this.clock = clock;
     }
 
     @Override
@@ -112,8 +129,11 @@ public class TraineeServiceImpl implements TraineeService {
     public void delete(String username) {
         Trainee trainee = traineeDao.findByUsername(username)
                 .orElseThrow(() -> new EntityNotFoundException(Trainee.class, username));
+        List<TrainerWorkloadEvent> cancelledTrainings = cancelledTrainings(trainee);
         traineeDao.delete(trainee);
-        log.info("Trainee deleted with its trainings: username={}", username);
+        cancelledTrainings.forEach(eventPublisher::publishEvent);
+        log.info("Trainee deleted with its trainings: username={}, cancelledUpcomingTrainings={}", username,
+                cancelledTrainings.size());
     }
 
     @Override
@@ -139,6 +159,14 @@ public class TraineeServiceImpl implements TraineeService {
         trainee.getTrainers().addAll(trainers);
         log.info("Trainee trainers updated: username={}, trainers={}", username, requested);
         return trainers;
+    }
+
+    private List<TrainerWorkloadEvent> cancelledTrainings(Trainee trainee) {
+        LocalDate today = LocalDate.now(clock);
+        return trainee.getTrainings().stream()
+                .filter(training -> !training.getTrainingDate().isBefore(today))
+                .map(training -> TrainerWorkloadEvent.of(training, ActionType.DELETE))
+                .toList();
     }
 
     private Trainee findWithTrainers(String username) {

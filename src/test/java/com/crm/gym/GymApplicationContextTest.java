@@ -1,6 +1,9 @@
 package com.crm.gym;
 
 import com.crm.gym.web.logging.TransactionIdFilter;
+import com.crm.gym.workload.ActionType;
+import com.crm.gym.workload.client.TrainerWorkloadClient;
+import com.crm.gym.workload.client.TrainerWorkloadRequest;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -13,12 +16,18 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
+import java.time.LocalDate;
+
 import static org.hamcrest.Matchers.containsString;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -49,6 +58,9 @@ class GymApplicationContextTest {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @MockitoBean
+    private TrainerWorkloadClient workloadClient;
 
     private String[] trainee;
     private String[] yogaTrainer;
@@ -203,6 +215,11 @@ class GymApplicationContextTest {
         addTraining(trainee, yogaTrainer[0], "2026-02-01").andExpect(status().isCreated());
         addTraining(fitnessTrainer, fitnessTrainer[0], "2026-03-01").andExpect(status().isCreated());
 
+        verify(workloadClient).updateWorkload(new TrainerWorkloadRequest(yogaTrainer[0], "Maria", "Lopez", true,
+                LocalDate.of(2026, 2, 1), 60, ActionType.ADD));
+        verify(workloadClient).updateWorkload(new TrainerWorkloadRequest(fitnessTrainer[0], "Carlos", "Diaz", true,
+                LocalDate.of(2026, 3, 1), 60, ActionType.ADD));
+
         mockMvc.perform(as(get("/api/v1/trainees/" + trainee[0] + "/trainings"), trainee)
                         .param("periodFrom", "2026-01-01").param("trainingType", "Yoga"))
                 .andExpect(status().isOk())
@@ -224,15 +241,22 @@ class GymApplicationContextTest {
                 .andExpect(jsonPath("$.message").value(containsString("already inactive")));
 
         addTraining(trainee, yogaTrainer[0], "2026-02-01").andExpect(status().isConflict());
+        verifyNoInteractions(workloadClient);
         changeStatus("/api/v1/trainers/", yogaTrainer, true).andExpect(status().isOk());
         changeStatus("/api/v1/trainees/", trainee, false).andExpect(status().isOk());
     }
 
     @Test
-    void deleteTraineeShouldRemoveProfileAndItsTrainings() throws Exception {
+    void deleteTraineeShouldRemoveProfileAndItsTrainingsAndCancelTheUpcomingOnes() throws Exception {
         addTraining(trainee, yogaTrainer[0], "2026-02-01").andExpect(status().isCreated());
+        addTraining(trainee, yogaTrainer[0], "2099-01-15").andExpect(status().isCreated());
 
         mockMvc.perform(as(delete("/api/v1/trainees/" + trainee[0]), trainee)).andExpect(status().isOk());
+
+        verify(workloadClient).updateWorkload(new TrainerWorkloadRequest(yogaTrainer[0], "Maria", "Lopez", true,
+                LocalDate.of(2099, 1, 15), 60, ActionType.DELETE));
+        verify(workloadClient, never()).updateWorkload(new TrainerWorkloadRequest(yogaTrainer[0], "Maria",
+                "Lopez", true, LocalDate.of(2026, 2, 1), 60, ActionType.DELETE));
 
         login(trainee[0], trainee[1]).andExpect(status().isUnauthorized());
         mockMvc.perform(as(get("/api/v1/trainers/" + yogaTrainer[0] + "/trainings"), yogaTrainer))
