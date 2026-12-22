@@ -2,8 +2,8 @@ package com.crm.gym;
 
 import com.crm.gym.web.logging.TransactionIdFilter;
 import com.crm.gym.workload.ActionType;
-import com.crm.gym.workload.client.TrainerWorkloadClient;
-import com.crm.gym.workload.client.TrainerWorkloadRequest;
+import com.crm.gym.workload.messaging.TrainerWorkloadMessage;
+import com.crm.gym.workload.messaging.TrainerWorkloadPublisher;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -60,7 +60,7 @@ class GymApplicationContextTest {
     private JdbcTemplate jdbcTemplate;
 
     @MockitoBean
-    private TrainerWorkloadClient workloadClient;
+    private TrainerWorkloadPublisher workloadPublisher;
 
     private String[] trainee;
     private String[] yogaTrainer;
@@ -215,9 +215,9 @@ class GymApplicationContextTest {
         addTraining(trainee, yogaTrainer[0], "2026-02-01").andExpect(status().isCreated());
         addTraining(fitnessTrainer, fitnessTrainer[0], "2026-03-01").andExpect(status().isCreated());
 
-        verify(workloadClient).updateWorkload(new TrainerWorkloadRequest(yogaTrainer[0], "Maria", "Lopez", true,
+        verify(workloadPublisher).publish(new TrainerWorkloadMessage(yogaTrainer[0], "Maria", "Lopez", true,
                 LocalDate.of(2026, 2, 1), 60, ActionType.ADD));
-        verify(workloadClient).updateWorkload(new TrainerWorkloadRequest(fitnessTrainer[0], "Carlos", "Diaz", true,
+        verify(workloadPublisher).publish(new TrainerWorkloadMessage(fitnessTrainer[0], "Carlos", "Diaz", true,
                 LocalDate.of(2026, 3, 1), 60, ActionType.ADD));
 
         mockMvc.perform(as(get("/api/v1/trainees/" + trainee[0] + "/trainings"), trainee)
@@ -241,7 +241,7 @@ class GymApplicationContextTest {
                 .andExpect(jsonPath("$.message").value(containsString("already inactive")));
 
         addTraining(trainee, yogaTrainer[0], "2026-02-01").andExpect(status().isConflict());
-        verifyNoInteractions(workloadClient);
+        verifyNoInteractions(workloadPublisher);
         changeStatus("/api/v1/trainers/", yogaTrainer, true).andExpect(status().isOk());
         changeStatus("/api/v1/trainees/", trainee, false).andExpect(status().isOk());
     }
@@ -253,9 +253,9 @@ class GymApplicationContextTest {
 
         mockMvc.perform(as(delete("/api/v1/trainees/" + trainee[0]), trainee)).andExpect(status().isOk());
 
-        verify(workloadClient).updateWorkload(new TrainerWorkloadRequest(yogaTrainer[0], "Maria", "Lopez", true,
+        verify(workloadPublisher).publish(new TrainerWorkloadMessage(yogaTrainer[0], "Maria", "Lopez", true,
                 LocalDate.of(2099, 1, 15), 60, ActionType.DELETE));
-        verify(workloadClient, never()).updateWorkload(new TrainerWorkloadRequest(yogaTrainer[0], "Maria",
+        verify(workloadPublisher, never()).publish(new TrainerWorkloadMessage(yogaTrainer[0], "Maria",
                 "Lopez", true, LocalDate.of(2026, 2, 1), 60, ActionType.DELETE));
 
         login(trainee[0], trainee[1]).andExpect(status().isUnauthorized());
